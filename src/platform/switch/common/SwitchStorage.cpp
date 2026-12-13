@@ -1200,7 +1200,7 @@ bool replaceLostConnection(const std::shared_ptr<SmbMount>& old)
 	return true;
 }
 
-// Closes unmounted connections, echoes idle shares every 30 s, reconnects lost ones at once, then after 5, 10, 20, 40, 60 s
+// Closes unmounted connections, echoes idle shares every 30 s, reconnects lost ones at once, then after 5, 10, 20, 40 s, then every 60 s
 void keeperLoop()
 {
 	struct Retry
@@ -1264,7 +1264,7 @@ void keeperLoop()
 				iterator = retries.erase(iterator);
 				continue;
 			}
-			if (retry.tries > kRetryDelays.size() || std::chrono::steady_clock::now() < retry.next)
+			if (std::chrono::steady_clock::now() < retry.next)
 			{
 				++iterator;
 				continue;
@@ -1277,9 +1277,9 @@ void keeperLoop()
 				iterator = retries.erase(iterator);
 				continue;
 			}
-			if (retry.tries < kRetryDelays.size())
-				retry.next = std::chrono::steady_clock::now() + std::chrono::seconds(kRetryDelays[retry.tries]);
-			++retry.tries;
+			retry.next = std::chrono::steady_clock::now() + std::chrono::seconds(kRetryDelays[std::min(retry.tries, kRetryDelays.size() - 1)]);
+			if (retry.tries < kRetryDelays.size() - 1)
+				++retry.tries;
 			++iterator;
 		}
 		mounts.clear();
