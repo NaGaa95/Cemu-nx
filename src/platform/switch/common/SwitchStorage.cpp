@@ -154,14 +154,13 @@ int SynchronizeFilePosition(SmbFile* file)
 	if (file->readAheadSize == 0)
 		return 0;
 	uint64_t resultPosition = 0;
-	const int result = smb2_lseek(file->mount->context, file->handle,
+	const int64_t result = smb2_lseek(file->mount->context, file->handle,
 		static_cast<int64_t>(file->position), SEEK_SET, &resultPosition);
-	if (result >= 0)
-	{
-		file->readAheadOffset = 0;
-		file->readAheadSize = 0;
-	}
-	return result;
+	if (result < 0)
+		return static_cast<int>(result);
+	file->readAheadOffset = 0;
+	file->readAheadSize = 0;
+	return 0;
 }
 
 std::mutex s_mountMutex;
@@ -498,7 +497,7 @@ int smbOpen(_reent* reent, void* state, const char* source, int flags, int)
 	if (flags & O_APPEND)
 	{
 		uint64_t position = 0;
-		const int result = smb2_lseek(mount->context, file->handle, 0, SEEK_END, &position);
+		const int64_t result = smb2_lseek(mount->context, file->handle, 0, SEEK_END, &position);
 		if (result < 0)
 		{
 			smb2_close(mount->context, file->handle);
@@ -625,7 +624,7 @@ ssize_t smbWrite(_reent* reent, void* state, const char* input, size_t length)
 	const size_t maximum = std::max<size_t>(1, smb2_get_max_write_size(file->mount->context));
 	size_t total = 0;
 	if(length && (file->flags&O_APPEND)){
-		uint64_t end=0; const int seek=smb2_lseek(file->mount->context,file->handle,0,SEEK_END,&end);
+		uint64_t end=0; const int64_t seek=smb2_lseek(file->mount->context,file->handle,0,SEEK_END,&end);
 		if(seek<0) return fail(reent,-seek);
 		file->position=end;
 	}
@@ -696,7 +695,7 @@ off_t smbSeek(_reent* reent, void* state, off_t position, int origin)
 				return static_cast<off_t>(target);
 			}
 		}
-		const int result = smb2_lseek(file->mount->context, file->handle, target, SEEK_SET, &resultPosition);
+		const int64_t result = smb2_lseek(file->mount->context, file->handle, target, SEEK_SET, &resultPosition);
 		if (result < 0)
 		{
 			fail(reent, -result);
@@ -705,7 +704,7 @@ off_t smbSeek(_reent* reent, void* state, off_t position, int origin)
 	}
 	else
 	{
-		const int result = smb2_lseek(file->mount->context, file->handle, position, origin, &resultPosition);
+		const int64_t result = smb2_lseek(file->mount->context, file->handle, position, origin, &resultPosition);
 		if (result < 0)
 		{
 			fail(reent, -result);
