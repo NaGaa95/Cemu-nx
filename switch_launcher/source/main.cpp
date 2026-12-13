@@ -84,6 +84,8 @@ static const char *GAMEPROFILES_DIR = "sdmc:/switch/cemu/gameProfiles";
 static const char *GRAPHICPACKS_DIR = "sdmc:/switch/cemu/graphicPacks";
 static const char *LSFG_DIR = "sdmc:/switch/cemu/lsfg";
 static const char *LSFG_DLL_FILE = "sdmc:/switch/cemu/lsfg/Lossless.dll";
+// The folder homebrew with frame generation share: looked in first
+static const char *LSFG_SHARED_DLL_FILE = "sdmc:/config/lsfg/Lossless.dll";
 #if defined(__SWITCH2__)
 // The Switch 2 launcher and its cores live beside the Switch's, so one SD card serves both consoles.
 static const char *LAUNCHER_NRO = "sdmc:/switch/cemu/cemu-nx2.nro";
@@ -220,6 +222,18 @@ static int allowedCpuCores() {
 static bool regularFileExists(const std::string &path) {
   bool exists = false;
   return queryRegularFile(path, exists) && exists;
+}
+
+static bool lsfgDllInstalled() {
+  return regularFileExists(LSFG_SHARED_DLL_FILE) || regularFileExists(LSFG_DLL_FILE);
+}
+
+// A Lossless.dll in Cemu's own folder moves to the shared one, unless one is there already
+static void shareLsfgDll() {
+  if (regularFileExists(LSFG_SHARED_DLL_FILE) || !regularFileExists(LSFG_DLL_FILE)) return;
+  mkdir("sdmc:/config", 0777);
+  mkdir("sdmc:/config/lsfg", 0777);
+  if (rename(LSFG_DLL_FILE, LSFG_SHARED_DLL_FILE) == 0) rmdir(LSFG_DIR);
 }
 
 static bool recoverAtomicFile(const std::string &path) {
@@ -601,7 +615,7 @@ static SettingHelpInfo settingHelpFor(const Opt &option) {
             "How many of the console's four CPU cores this process is allowed to use. A HOME Menu shortcut grants all four; launching through the album applet grants three and leaves core 3 idle. Install the shortcut from the applet-mode installer to get the fourth core."};
   if(option.type==OT_STATUS)
     return {"Required component",
-            "Shows whether the Lossless Scaling frame-generation library is installed. LSFG cannot be enabled until Lossless.dll is copied to sdmc:/switch/cemu/lsfg/."};
+            "Shows whether the Lossless Scaling frame-generation library is installed. LSFG cannot be enabled until Lossless.dll is copied to sdmc:/config/lsfg/."};
   return {"Missing exact help",
           "This launcher build is missing reviewed help for this setting."};
 }
@@ -4590,7 +4604,7 @@ static void optValue(const Opt &o, char *out, int n) {
   else if (o.type==OT_ACTION) snprintf(out,n,">");
   else if (o.type==OT_STATUS){
     if(o.key&&!strcmp(o.key,"cpu-cores")) snprintf(out,n,"%d / 4",allowedCpuCores());
-    else snprintf(out,n,"%s",regularFileExists(LSFG_DLL_FILE)?"Installed":"Missing");
+    else snprintf(out,n,"%s",lsfgDllInstalled()?"Installed":"Missing");
   }
 }
 static void optAdjust(const Opt &o, int dir) {
@@ -4620,7 +4634,7 @@ static bool optionEnabled(int screen,const Opt &option) {
   if(screen==SCR_FRAMEGEN&&option.key&&
      (!strcmp(option.key,"Wrapper/LSFGFlowScale")||!strcmp(option.key,"Wrapper/LSFGPerformance")||
       !strcmp(option.key,"Wrapper/LSFG120Hz")))
-    return !strcmp(iniGet("Wrapper/LSFGEnabled","false"),"true")&&regularFileExists(LSFG_DLL_FILE);
+    return !strcmp(iniGet("Wrapper/LSFGEnabled","false"),"true")&&lsfgDllInstalled();
   return true;
 }
 
@@ -4902,7 +4916,7 @@ static void renderSettings(int scr,const Screen &S,int sel,int top,const char *c
     SDL_Color vc = en?(cur?COL_VAL:COL_DIM):(SDL_Color){92,98,110,255};
     if(S.opts[i].type==OT_STATUS){
       bool ok=(S.opts[i].key&&!strcmp(S.opts[i].key,"cpu-cores"))
-        ? allowedCpuCores()>=4 : regularFileExists(LSFG_DLL_FILE);
+        ? allowedCpuCores()>=4 : lsfgDllInstalled();
       vc=ok?(SDL_Color){120,220,120,255}:(SDL_Color){235,125,115,255};
     }
     char v[96]; optValue(S.opts[i],v,sizeof(v));
@@ -5266,11 +5280,11 @@ static void runSettings(int scr, const char *ctx) {
     if(!optionEnabled(scr,option)) return;
     optAdjust(option,direction);
     if(scr==SCR_FRAMEGEN && option.key && !strcmp(option.key,"Wrapper/LSFGEnabled") &&
-       !strcmp(iniGet(option.key,option.def),"true") && !regularFileExists(LSFG_DLL_FILE)){
+       !strcmp(iniGet(option.key,option.def),"true") && !lsfgDllInstalled()){
       iniSet(option.key,"false");
       modalMessageStatic("LSFG is not ready", {
         "Lossless.dll was not found.",
-        "Copy it to sdmc:/switch/cemu/lsfg/Lossless.dll",
+        "Copy it to sdmc:/config/lsfg/Lossless.dll",
         "then enable LSFG again."
       });
       beginScreenFx();
@@ -8976,13 +8990,14 @@ int main(int argc, char **argv){
   if(!positionalForwarderPath.empty() && allowShortcutAutolaunch){
     const char *directories[]={
       "sdmc:/switch",DATA_DIR,EMU_HOST_DIR,COVERS_DIR,GAMECFG_DIR,DEF_GAMEDIR,
-      GAMEPROFILES_DIR,GRAPHICPACKS_DIR,LSFG_DIR,"sdmc:/switch/cemu/cache",
+      GAMEPROFILES_DIR,GRAPHICPACKS_DIR,"sdmc:/switch/cemu/cache",
       "sdmc:/switch/cemu/install","sdmc:/switch/cemu/mlc01"
     };
     for(const char *directory:directories) if(!ensureDirectory(directory)){
       cleanupLauncher();
       return 1;
     }
+    shareLsfgDll();
     cleanupLegacyEmuHosts();
     if(!updateRecoveryOk){
       cleanupLauncher();
@@ -9153,7 +9168,7 @@ int main(int argc, char **argv){
     if(configOk){
       const bool lsfgPrepared=(renderer=="vk"||renderer=="deko3d") &&
         !strcmp(cemuKVGet(effective,"Wrapper/LSFGEnabled","false"),"true") &&
-        regularFileExists(LSFG_DLL_FILE);
+        lsfgDllInstalled();
       configOk=writeLaunchHandoff(effective,renderer,directGame.path,directGame.titleId,lsfgPrepared);
     }
     appletSetCpuBoostMode(ApmCpuBoostMode_Normal);
@@ -9216,11 +9231,12 @@ int main(int argc, char **argv){
 
   const char *directories[] = {
     "sdmc:/switch", DATA_DIR, EMU_HOST_DIR, COVERS_DIR, GAMECFG_DIR, DEF_GAMEDIR,
-    GAMEPROFILES_DIR, GRAPHICPACKS_DIR, LSFG_DIR, "sdmc:/switch/cemu/cache",
+    GAMEPROFILES_DIR, GRAPHICPACKS_DIR, "sdmc:/switch/cemu/cache",
     "sdmc:/switch/cemu/install", "sdmc:/switch/cemu/mlc01"
   };
   for (const char *directory : directories)
     if (!ensureDirectory(directory)) return startupFailure("Could not create the Cemu data directories.");
+  shareLsfgDll();
   cleanupLegacyEmuHosts();
 
   if(!updateRecoveryOk)
@@ -9677,11 +9693,11 @@ int main(int argc, char **argv){
     if (configOk) {
       bool lsfgPrepared = (renderer=="vk"||renderer=="deko3d") &&
                           !strcmp(cemuKVGet(eff,"Wrapper/LSFGEnabled","false"),"true");
-      if (lsfgPrepared && !regularFileExists(LSFG_DLL_FILE)) {
+      if (lsfgPrepared && !lsfgDllInstalled()) {
         lsfgPrepared = false;
         modalMessageStatic("LSFG disabled for this launch", {
           "Lossless.dll was not found at",
-          "sdmc:/switch/cemu/lsfg/Lossless.dll"
+          "sdmc:/config/lsfg/Lossless.dll"
         });
       }
       configOk=writeLaunchHandoff(eff,renderer,launchPath,launchTitleId,lsfgPrepared);

@@ -15,6 +15,7 @@
 
 namespace
 {
+constexpr const char* kSharedShaderDllPath = "/config/lsfg/Lossless.dll";
 constexpr const char* kShaderDllPath = "/switch/cemu/lsfg/Lossless.dll";
 
 std::atomic_bool s_prepared{false};
@@ -152,7 +153,7 @@ bool TryCreateRuntime(VkQueue queue)
 		.extent = s_extent,
 		.swapchain_images = s_swapchainImages.data(),
 		.swapchain_image_count = static_cast<uint32_t>(s_swapchainImages.size()),
-		.shader_dll_path = kShaderDllPath,
+		.shader_dll_path = SwitchLSFG_DllPath(),
 		.flow_scale = s_flowScale,
 		.performance_mode = s_performanceMode,
 	};
@@ -161,11 +162,16 @@ bool TryCreateRuntime(VkQueue queue)
 }
 }
 
+const char* SwitchLSFG_DllPath()
+{
+	return FileReadable(kSharedShaderDllPath) ? kSharedShaderDllPath : kShaderDllPath;
+}
+
 void SwitchLSFG_Configure(bool prepared, float flowScale, bool performanceMode)
 {
 	s_flowScale = flowScale == 1.0f ? 1.0f : flowScale == 0.5f ? 0.5f : 0.25f;
 	s_performanceMode = performanceMode;
-	prepared = prepared && FileReadable(kShaderDllPath);
+	prepared = prepared && FileReadable(SwitchLSFG_DllPath());
 	s_prepared.store(prepared, std::memory_order_release);
 	s_enabledRequested.store(false, std::memory_order_release);
 	s_available.store(false, std::memory_order_release);
@@ -236,7 +242,7 @@ bool SwitchLSFG_AdjustSwapchainCreateInfo(bool mainWindow, VkSwapchainCreateInfo
 	const VkSurfaceCapabilitiesKHR& capabilities)
 {
 	if (!mainWindow || !s_prepared.load(std::memory_order_acquire) || !s_deviceFeatureEnabled ||
-		!FileReadable(kShaderDllPath))
+		!FileReadable(SwitchLSFG_DllPath()))
 		return false;
 
 	constexpr VkImageUsageFlags transferUsage =

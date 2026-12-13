@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "DKFrameGenerator.h"
+#include "platform/switch/SwitchLSFG.h"
 #include <lsfg/common/cache_format.hpp>
 #include <lsfg/common/cache_store.hpp>
 #include <lsfg/common/error.hpp>
@@ -26,7 +27,7 @@ namespace Deko3D::FrameGeneration
 		lsfg::cache::Loaded cached;
 		if (lsfg::succeeded(lsfg::cache::read(directory, cached)))
 			return true;
-		std::ifstream file("sdmc:/switch/cemu/lsfg/Lossless.dll", std::ios::binary | std::ios::ate);
+		std::ifstream file(SwitchLSFG_DllPath(), std::ios::binary | std::ios::ate);
 		const auto size = file ? file.tellg() : std::streampos(-1);
 		if (size <= 0 || size > 512 * 1024 * 1024)
 		{

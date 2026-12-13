@@ -15,9 +15,19 @@ namespace
 	SwitchLSFGDekoConfig s_config;
 } // namespace
 
+const char* SwitchLSFG_DllPath()
+{
+	constexpr const char* kSharedPath = "sdmc:/config/lsfg/Lossless.dll";
+	FILE* file = std::fopen(kSharedPath, "rb");
+	if (!file)
+		return "sdmc:/switch/cemu/lsfg/Lossless.dll";
+	std::fclose(file);
+	return kSharedPath;
+}
+
 void SwitchLSFG_Configure(bool prepared, float flowScale, bool performanceMode)
 {
-	FILE* file = prepared ? std::fopen("sdmc:/switch/cemu/lsfg/Lossless.dll", "rb") : nullptr;
+	FILE* file = prepared ? std::fopen(SwitchLSFG_DllPath(), "rb") : nullptr;
 	s_prepared.store(file != nullptr, std::memory_order_release);
 	if (file)
 		std::fclose(file);

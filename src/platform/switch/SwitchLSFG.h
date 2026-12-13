@@ -2,6 +2,8 @@
 
 #include <vulkan/vulkan_core.h>
 
+// Lossless.dll: sdmc:/config/lsfg/, the folder homebrew share, first, then Cemu's own
+const char* SwitchLSFG_DllPath();
 void SwitchLSFG_Configure(bool prepared, float flowScale, bool performanceMode);
 
 bool SwitchLSFG_PrepareDeviceFeatures(VkPhysicalDevice physicalDevice, void*& featureChain,
