@@ -379,6 +379,7 @@ static const InputMapping C_inputMappings[] = {
 static const Choice C_launcherTheme[] = { {"Wii U","wiiu"}, {"Classic","classic"} };
 static const Choice C_gridColumns[] = { {"3","3"}, {"4","4"}, {"5","5"}, {"6","6"}, {"7","7"}, {"8","8"} };
 static const Choice C_gridRows[] = { {"1","1"}, {"2","2"}, {"3","3"} };
+static const Choice C_startPage[] = { {"Recent","recent"}, {"All games","all"}, {"Favorites","favorites"} };
 static const Choice C_uiLanguage[] = { {"System","system"}, {"English","en"}, {"Français","fr"},
                                        {"Deutsch","de"}, {"Español","es"}, {"Italiano","it"},
                                        {"Português","pt"}, {"简体中文","zh-CN"},
@@ -452,6 +453,7 @@ static const Opt S_input[] = {
 static const Opt S_launcher[] = {
   O_CHOICE("Language",          "Wrapper/Language",       C_uiLanguage,    "system"),
   O_CHOICE("Theme",             "Wrapper/Theme",          C_launcherTheme, "wiiu"),
+  O_CHOICE("Start page",        "Wrapper/StartPage",      C_startPage,     "all"),
   O_CHOICE("Games per row",     "Wrapper/GridColumns",    C_gridColumns,   "5"),
   O_CHOICE("Rows per page",     "Wrapper/GridRows",       C_gridRows,      "2"),
   O_CHOICE("Show game titles",  "Wrapper/ShowGameTitles", C_bool,          "true"),
@@ -577,6 +579,8 @@ static const SettingHelpEntry SETTING_HELP[] = {
 
   {"Wrapper/Theme", "Launcher appearance",
    "Changes the SDL launcher's background and visual theme. It does not affect gameplay rendering."},
+  {"Wrapper/StartPage", "Library layout",
+   "Chooses the tab the launcher opens on. The game you played last is selected."},
   {"Wrapper/GridColumns", "Library layout",
    "Sets how many game covers are displayed across each library row. More columns make each cover smaller."},
   {"Wrapper/GridRows", "Library layout",
@@ -1633,7 +1637,10 @@ static void loadLibraryOrganization(){
     const char *id=storeGet(g_global,("Library/Favorite"+std::to_string(index)).c_str(),"");
     if(*id) g_favorites.insert(id);
   }
-  g_libraryView=LibraryView::All;
+  const char *start=storeGet(g_global,"Wrapper/StartPage","all");
+  g_libraryView=!strcmp(start,"recent")?LibraryView::Recent:!strcmp(start,"favorites")?LibraryView::Favorites:LibraryView::All;
+  g_libraryTabOpen={0,0,0};
+  g_libraryTabOpen[(int)g_libraryView]=1;
 }
 
 static void saveLibraryOrganization(){
@@ -1660,6 +1667,13 @@ static void rebuildVisibleGames() {
 
 static Game *visibleGame(int index) {
   return index>=0&&index<(int)g_visibleGames.size()?g_visibleGames[index]:nullptr;
+}
+// Where the cursor starts: on the game played last.
+static int lastPlayedIndex(){
+  int best=0;
+  for(int index=1;index<(int)g_visibleGames.size();index++)
+    if(g_visibleGames[index]->played>g_visibleGames[best]->played) best=index;
+  return best;
 }
 static int visibleIndexForKey(const std::string &key)
 {
@@ -4915,9 +4929,13 @@ static bool promptAndSaveSteamGridDbKey(const char *header,bool allowEmpty){
   return true;
 }
 
+// A tap on the Check for Updates button arrives as this made-up controller button.
+static constexpr int UPDATE_BUTTON_TAP=SDL_CONTROLLER_BUTTON_MAX;
+
 static void launcherSettingsScreen() {
   static int sel=0;
   const int optionCount=(int)(sizeof(S_launcher)/sizeof(Opt));
+  // Check for Updates is a button below the rows.
   const int apiKeyRow=optionCount,updateRow=optionCount+1,count=optionCount+2;
   auto applyChange=[&](){
     const std::string previousLanguage(LauncherLocalization::Preference());
@@ -4935,7 +4953,7 @@ static void launcherSettingsScreen() {
 #endif
   };
   auto finish=[&](){ storeSave(g_global,LAUNCHER_INI); };
-  const auto apiKeyState=[]{ return uiText(steamGridDbKey().empty()?"Not set":"Configured"); };
+  const auto apiKeyState=[]{ return uiText(steamGridDbKey().empty()?"Not configured":"Configured"); };
   const SettingsPage open;
   ui::List list;
   const auto row=[&](int index){
@@ -4946,9 +4964,19 @@ static void launcherSettingsScreen() {
     item.kind=ui::Row::Opens;
     return item;
   };
+  SDL_FRect button{};
   const PageScope page([&]{
-    list.Layout(drawPageFrame(uiText("Launcher")),count,{{0,""},{updateRow,""}},true);
+    const SDL_FRect panel=drawPageFrame(uiText("Launcher"));
+    constexpr float buttonHeight=58,statusHeight=34;
+    list.Layout({panel.x,panel.y,panel.w,panel.h-buttonHeight-statusHeight-20},apiKeyRow+1);
     drawRows(list,sel,row);
+    const SDL_FRect &rows=list.PanelRect();
+    const float width=std::min(500.f,panel.w-40);
+    button={panel.x+(panel.w-width)/2,rows.y+rows.h+20,width,buttonHeight};
+    const bool selected=sel==updateRow&&!(g_rail&&g_rail->focused);
+    ui::Round(button,14,ui::TILE);
+    ui::Button(button,tr("Check for Updates"),selected);
+    ui::Line({panel.x,button.y+buttonHeight+6,panel.w,statusHeight-6},launcherUpdateStatusText(),17,selected?ui::INK:ui::SOFT,0);
   });
   for(;;){
     if(!beginUiFrame()||railLeaving()){ finish(); return; }
@@ -4957,7 +4985,12 @@ static void launcherSettingsScreen() {
       const RowInput input=rowInput(event,list,count,sel,row);
       if(input.kind==RowInput::Back){ finish(); return; }
       const bool onOption=sel<optionCount;
-      if(input.kind==RowInput::Step){ optAdjust(S_launcher[sel],input.value); applyChange(); }
+      if(input.kind==RowInput::Button&&input.value==UPDATE_BUTTON_TAP){
+        sel=updateRow;
+        uiAudioPlay(UiSound::Confirm);
+        runUpdateScreen();
+      }
+      else if(input.kind==RowInput::Step){ optAdjust(S_launcher[sel],input.value); applyChange(); }
       else if(input.kind==RowInput::Choose){
         if(sel==updateRow) runUpdateScreen();
         else if(sel==apiKeyRow){
@@ -4986,6 +5019,7 @@ static void launcherSettingsScreen() {
     if(sel<optionCount) drawPageHints(optionHints(S_launcher[sel]));
     else if(sel==apiKeyRow) drawPageHints({{"A","Edit"},{"X","Info"},{"Y","Reset"},{"B","Back"}});
     else drawPageHints({{"A","Open"},{"X","Info"},{"B","Back"}});
+    g_footHits.push_back({button,UPDATE_BUTTON_TAP});
     drawFadeIn(); SDL_RenderPresent(g_ren); waitForNextUiFrame();
   }
 }
@@ -8257,7 +8291,7 @@ int main(int argc, char **argv){
       if(keepLibrarySelection&&sel>=0&&sel<(int)g_visibleGames.size())
         selectedKey=g_visibleGames[sel]->key;
       pumpGameScan();
-      sel=0;
+      sel=keepLibrarySelection?0:lastPlayedIndex();
       if(!selectedKey.empty())
         for(int index=0;index<(int)g_visibleGames.size();index++)
           if(g_visibleGames[index]->key==selectedKey){ sel=index; break; }
