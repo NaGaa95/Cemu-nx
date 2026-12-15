@@ -453,7 +453,7 @@ static const Opt S_input[] = {
 static const Opt S_launcher[] = {
   O_CHOICE("Language",          "Wrapper/Language",       C_uiLanguage,    "system"),
   O_CHOICE("Theme",             "Wrapper/Theme",          C_launcherTheme, "wiiu"),
-  O_CHOICE("Start page",        "Wrapper/StartPage",      C_startPage,     "all"),
+  O_CHOICE("Start page",        "Wrapper/StartPage",      C_startPage,     "recent"),
   O_CHOICE("Games per row",     "Wrapper/GridColumns",    C_gridColumns,   "5"),
   O_CHOICE("Rows per page",     "Wrapper/GridRows",       C_gridRows,      "2"),
   O_CHOICE("Show game titles",  "Wrapper/ShowGameTitles", C_bool,          "true"),
@@ -1637,8 +1637,8 @@ static void loadLibraryOrganization(){
     const char *id=storeGet(g_global,("Library/Favorite"+std::to_string(index)).c_str(),"");
     if(*id) g_favorites.insert(id);
   }
-  const char *start=storeGet(g_global,"Wrapper/StartPage","all");
-  g_libraryView=!strcmp(start,"recent")?LibraryView::Recent:!strcmp(start,"favorites")?LibraryView::Favorites:LibraryView::All;
+  const char *start=storeGet(g_global,"Wrapper/StartPage","recent");
+  g_libraryView=!strcmp(start,"all")?LibraryView::All:!strcmp(start,"favorites")?LibraryView::Favorites:LibraryView::Recent;
   g_libraryTabOpen={0,0,0};
   g_libraryTabOpen[(int)g_libraryView]=1;
 }
