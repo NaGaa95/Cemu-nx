@@ -12,7 +12,7 @@ on:
 
 env:
   VCPKG_ROOT: "${{github.workspace}}/dependencies/vcpkg"
-  VCPKG_BINARY_SOURCES: 'clear;nuget,GitHub,readwrite'
+  VCPKG_BINARY_SOURCES: "clear;files,${{github.workspace}}/vcpkg_cache,readwrite"
   VCPKG_FORCE_DOWNLOADED_BINARIES: true
   
 jobs:
@@ -57,23 +57,27 @@ jobs:
       run: |
         bash ./dependencies/vcpkg/bootstrap-vcpkg.sh
 
-    - name: 'Setup NuGet Credentials for vcpkg'
-      shell: 'bash'
-      run: |
-        mono `./dependencies/vcpkg/vcpkg fetch nuget | tail -n 1` \
-        sources add \
-        -source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json" \
-        -storepasswordincleartext \
-        -name "GitHub" \
-        -username "${{ github.repository_owner }}" \
-        -password "${{ secrets.GITHUB_TOKEN }}"
-        mono `./dependencies/vcpkg/vcpkg fetch nuget | tail -n 1` \
-        setapikey "${{ secrets.GITHUB_TOKEN }}" \
-        -source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json"
-        
+    - name: "Create vcpkg cache folder"
+      run: mkdir vcpkg_cache
+
+    - name: "Restore vcpkg packages"
+      id: vcpkg-cache
+      uses: actions/cache/restore@v5
+      with:
+        path: vcpkg_cache
+        key: vcpkg-linux-${{ matrix.arch }}-${{ hashFiles('vcpkg.json', 'dependencies/vcpkg_overlay_ports*/**', '.git/modules/dependencies/vcpkg/HEAD') }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: vcpkg-linux-${{ matrix.arch }}-${{ hashFiles('vcpkg.json', 'dependencies/vcpkg_overlay_ports*/**', '.git/modules/dependencies/vcpkg/HEAD') }}-
+
     - name: "cmake"
       run: |
         cmake -S . -B build ${{ env.BUILD_FLAGS }} -DCMAKE_BUILD_TYPE=${{ env.BUILD_MODE }} -DCMAKE_C_COMPILER=/usr/bin/clang-15 -DCMAKE_CXX_COMPILER=/usr/bin/clang++-15 -G Ninja -DCMAKE_MAKE_PROGRAM=/usr/bin/ninja
+
+    - name: "Save vcpkg packages"
+      if: ${{ !cancelled() && steps.vcpkg-cache.outcome == 'success' }}
+      uses: actions/cache/save@v5
+      with:
+        path: vcpkg_cache
+        key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
 
     - name: "Build Cemu"
       run: |
@@ -156,19 +160,16 @@ jobs:
       run: |
         ./dependencies/vcpkg/bootstrap-vcpkg.bat
 
-    - name: 'Setup NuGet Credentials for vcpkg'
-      shell: 'bash'
-      run: |
-        `./dependencies/vcpkg/vcpkg.exe fetch nuget | tail -n 1` \
-        sources add \
-        -source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json" \
-        -storepasswordincleartext \
-        -name "GitHub" \
-        -username "${{ github.repository_owner }}" \
-        -password "${{ secrets.GITHUB_TOKEN }}"
-        `./dependencies/vcpkg/vcpkg.exe fetch nuget | tail -n 1` \
-        setapikey "${{ secrets.GITHUB_TOKEN }}" \
-        -source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json"
+    - name: "Create vcpkg cache folder"
+      run: mkdir vcpkg_cache
+
+    - name: "Restore vcpkg packages"
+      id: vcpkg-cache
+      uses: actions/cache/restore@v5
+      with:
+        path: vcpkg_cache
+        key: vcpkg-windows-${{ hashFiles('vcpkg.json', 'dependencies/vcpkg_overlay_ports*/**', '.git/modules/dependencies/vcpkg/HEAD') }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: vcpkg-windows-${{ hashFiles('vcpkg.json', 'dependencies/vcpkg_overlay_ports*/**', '.git/modules/dependencies/vcpkg/HEAD') }}-
 
     - name: "cmake"
       run: |
@@ -177,6 +178,13 @@ jobs:
         echo "[INFO] BUILD_FLAGS: ${{ env.BUILD_FLAGS }}"
         echo "[INFO] BUILD_MODE: ${{ env.BUILD_MODE }}"
         cmake .. ${{ env.BUILD_FLAGS }} -DCMAKE_BUILD_TYPE=${{ env.BUILD_MODE }} -DVCPKG_INSTALL_OPTIONS="--clean-after-build" "-DCMAKE_EXE_LINKER_FLAGS_RELEASE=/INCREMENTAL:NO /PDBALTPATH:Cemu.pdb"
+
+    - name: "Save vcpkg packages"
+      if: ${{ !cancelled() && steps.vcpkg-cache.outcome == 'success' }}
+      uses: actions/cache/save@v5
+      with:
+        path: vcpkg_cache
+        key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
 
     - name: "Build Cemu"
       run: |
@@ -208,7 +216,9 @@ jobs:
         name: cemu-installer-windows-x64
         path: ./src/resource/cemu-${{ inputs.next_version_major }}.${{ inputs.next_version_minor }}-windows-x64-installer.exe
 
+  # Only for a release: macOS runners are scarce, and a job that gets none in 15 minutes fails the run.
   build-macos:
+    if: ${{ inputs.next_version_major != '' }}
     runs-on: macos-15
     strategy:
       fail-fast: false
@@ -256,19 +266,16 @@ jobs:
       run: |
         bash ./dependencies/vcpkg/bootstrap-vcpkg.sh
 
-    - name: 'Setup NuGet Credentials for vcpkg'
-      shell: 'bash'
-      run: |
-        mono `./dependencies/vcpkg/vcpkg fetch nuget | tail -n 1` \
-        sources add \
-        -source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json" \
-        -storepasswordincleartext \
-        -name "GitHub" \
-        -username "${{ github.repository_owner }}" \
-        -password "${{ secrets.GITHUB_TOKEN }}"
-        mono `./dependencies/vcpkg/vcpkg fetch nuget | tail -n 1` \
-        setapikey "${{ secrets.GITHUB_TOKEN }}" \
-        -source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json"
+    - name: "Create vcpkg cache folder"
+      run: mkdir vcpkg_cache
+
+    - name: "Restore vcpkg packages"
+      id: vcpkg-cache
+      uses: actions/cache/restore@v5
+      with:
+        path: vcpkg_cache
+        key: vcpkg-macos-${{ matrix.arch }}-${{ hashFiles('vcpkg.json', 'dependencies/vcpkg_overlay_ports*/**', '.git/modules/dependencies/vcpkg/HEAD') }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: vcpkg-macos-${{ matrix.arch }}-${{ hashFiles('vcpkg.json', 'dependencies/vcpkg_overlay_ports*/**', '.git/modules/dependencies/vcpkg/HEAD') }}-
 
     - name: "cmake"
       run: |
@@ -279,6 +286,13 @@ jobs:
         -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} \
         -DMACOS_BUNDLE=ON \
         -G Ninja
+
+    - name: "Save vcpkg packages"
+      if: ${{ !cancelled() && steps.vcpkg-cache.outcome == 'success' }}
+      uses: actions/cache/save@v5
+      with:
+        path: vcpkg_cache
+        key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
 
     - name: "Build Cemu"
       run: |
