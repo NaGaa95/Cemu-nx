@@ -342,14 +342,11 @@ namespace WindowSystem
 	static constexpr int kDockedHeight = 1080;
 
 #if defined(__SWITCH2__)
-	// The launcher's "120 Hz Docked Mode" option (frame generation).
-	static bool s_lsfg120Hz = false;
-
 	// Switch 2: libounce's window size (1080p handheld, the TV's up to 2160p60 docked). Docked 120 Hz only while LSFG
 	// doubles a 50/60 FPS game with the option on.
 	static void UpdateOperationMode()
 	{
-		if (nx2DisplaySetFrameGeneration(s_lsfg120Hz && SwitchLSFG_IsEnabled() && SwitchLSFG_IsHighRateSource()))
+		if (nx2DisplaySetFrameGeneration(SwitchLSFG_IsHighRefresh120Hz() && SwitchLSFG_IsEnabled() && SwitchLSFG_IsHighRateSource()))
 			nx2DisplayReapply();
 		nx2DisplayUpdate();
 		u32 width = 1920, height = 1080;
@@ -576,18 +573,37 @@ namespace WindowSystem
 		MemMapper::SetGuestMemoryImportRequired(importGuestMemory);
 		// Older global/per-game settings must not disable the mandatory path.
 		GetConfig().vk_host_memory_import = importGuestMemory;
-		const std::string lsfgEnabled = Handoff("lsfg_enabled", "false");
-		const std::string lsfgPerformance = Handoff("lsfg_performance", "true");
-		SwitchLSFG_Configure(
-			(s_rendererBackend == "vk" || s_rendererBackend == "deko3d") && (lsfgEnabled == "true" || lsfgEnabled == "1"),
-			std::strtof(Handoff("lsfg_flow_scale", "0.25").c_str(), nullptr),
-			lsfgPerformance != "false" && lsfgPerformance != "0");
+		const auto isTruthy = [](const std::string& v) { return v == "true" || v == "1"; };
+		const bool lsfgSupported = s_rendererBackend == "vk" || s_rendererBackend == "deko3d";
+		SwitchLSFGConfig lsfgCfg{};
+		lsfgCfg.prepared = lsfgSupported && isTruthy(Handoff("lsfg_enabled", "false"));
+		lsfgCfg.mode = (Handoff("lsfg_mode", "adaptive") == "fixed") ? SwitchLSFGMode::Fixed : SwitchLSFGMode::Adaptive;
+		lsfgCfg.multiplier = static_cast<uint32_t>(std::clamp(atoi(Handoff("lsfg_multiplier", "2").c_str()), 2, 4));
+		lsfgCfg.targetFps = static_cast<uint32_t>(std::max(0, atoi(Handoff("lsfg_target_fps", "0").c_str())));
 #if defined(__SWITCH2__)
-		const std::string lsfg120Hz = Handoff("lsfg_120hz", "false");
-		s_lsfg120Hz = lsfg120Hz == "true" || lsfg120Hz == "1";
+		lsfgCfg.flowScale = std::strtof(Handoff("lsfg_flow_scale", "0.5").c_str(), nullptr);
+		lsfgCfg.useFp16 = isTruthy(Handoff("lsfg_fp16", "false"));
+		lsfgCfg.highRefresh120Hz = isTruthy(Handoff("lsfg_120hz", "false"));
+#else
+		lsfgCfg.flowScale = std::strtof(Handoff("lsfg_flow_scale", "0.25").c_str(), nullptr);
+		lsfgCfg.useFp16 = false;
+		lsfgCfg.highRefresh120Hz = false;
 #endif
+		const std::string lsfgPerformance = Handoff("lsfg_performance", "true");
+		lsfgCfg.performanceMode = lsfgPerformance != "false" && lsfgPerformance != "0";
+		SwitchLSFG_Configure(lsfgCfg, s_rendererBackend == "deko3d");
+
+		SwitchMakoPostConfig makoCfg{};
+		makoCfg.scalerEnabled = lsfgSupported && isTruthy(Handoff("mako_scaler", "false"));
+		makoCfg.scalerSharpness = static_cast<uint32_t>(std::clamp(atoi(Handoff("mako_scaler_sharpness", "50").c_str()), 0, 100));
+		makoCfg.smaaEnabled = lsfgSupported && isTruthy(Handoff("mako_smaa", "false"));
+		SwitchLSFG_ConfigureMakoPost(makoCfg);
+
 		if (int shift = atoi(Handoff("timer_shift", "3").c_str()); shift >= 0 && shift <= 7)
+		{
 			ActiveSettings::SetTimerShiftFactor((uint8)shift);
+			SwitchLSFG_SetFastForward(shift < 3);
+		}
 		s_switchTripleBuffer = (Handoff("triple_buffer", "1") != "0");
 		const std::string cpuMode = Handoff("cpu_mode");
 		if (cpuMode == "0")

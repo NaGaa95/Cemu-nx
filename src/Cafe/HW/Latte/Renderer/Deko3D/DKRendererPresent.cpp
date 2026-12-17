@@ -15,6 +15,25 @@ extern "C"
 
 using namespace Deko3D;
 
+namespace
+{
+	u32 CurrentDisplayRefreshHz()
+	{
+		const int hz = SwitchPlatform_DisplayRefreshRate();
+#if defined(__SWITCH2__)
+		return static_cast<u32>(std::clamp(hz, 40, 120));
+#else
+		(void)hz;
+		return 60u;
+#endif
+	}
+
+	double MonotonicSeconds()
+	{
+		return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+	}
+} // namespace
+
 void Deko3DRenderer::State::BindDisplay(bool guest)
 {
 	auto view = (guest ? *guestDisplay : ActiveDisplay()).MakeView();
@@ -80,7 +99,7 @@ bool Deko3DRenderer::BeginFrame(bool mainWindow)
 		return false;
 	if (!m_state->compositeStarted)
 	{
-		m_state->activeDisplay = (m_state->frameGenerator && SwitchLSFG_IsEnabled())
+		m_state->activeDisplay = (m_state->frameGenerator && !m_state->frameGenerator->Failed() && SwitchLSFG_IsEnabled())
 									 ? m_state->frameGenerator->GetInputTarget(m_state->display->Width(), m_state->display->Height())
 									 : nullptr;
 		m_state->BindDisplay();
@@ -131,6 +150,46 @@ void Deko3DRenderer::DrawBackbufferQuad(LatteTextureView* source, RendererOutput
 										   source->baseTexture->width, source->baseTexture->height, x, y, width, height);
 	if (clear)
 		ClearColorbuffer(padView);
+	DkImageView presentView = texture->MakeView();
+	if (!guest && source->dim == Latte::E_DIM::DIM_2D && !source->baseTexture->isDepth && width > 0 && height > 0)
+	{
+		const SwitchMakoPostConfig makoCfg = SwitchLSFG_GetMakoPostConfig();
+		if (makoCfg.smaaEnabled || makoCfg.scalerEnabled)
+		{
+			sint32 effW = 0, effH = 0;
+			source->baseTexture->GetEffectiveSize(effW, effH, source->firstMip);
+			if (effW > 0 && effH > 0)
+			{
+				if (!state.makoPost)
+					state.makoPost = std::make_unique<DKMakoPost>();
+				DkImageView processedView{};
+				bool makoScaled = false;
+				if (state.makoPost->Process(state.Cmd(), presentView, static_cast<u32>(effW), static_cast<u32>(effH),
+											static_cast<u32>(width), static_cast<u32>(height), makoCfg, processedView, makoScaled))
+				{
+					state.Invalidate();
+					presentView = processedView;
+					if (makoScaled)
+					{
+						if (shader == RendererOutputShader::s_bicubic_shader || shader == RendererOutputShader::s_hermit_shader)
+						{
+							shader = RendererOutputShader::s_copy_shader;
+							linear = false;
+						}
+						else if (shader == RendererOutputShader::s_bicubic_shader_ud || shader == RendererOutputShader::s_hermit_shader_ud)
+						{
+							shader = RendererOutputShader::s_copy_shader_ud;
+							linear = false;
+						}
+						else if (shader == RendererOutputShader::s_copy_shader || shader == RendererOutputShader::s_copy_shader_ud)
+						{
+							linear = false;
+						}
+					}
+				}
+			}
+		}
+	}
 	const auto* vertex = static_cast<RendererShaderDK*>(shader->GetVertexShader())->GetProgram();
 	const auto* fragment = static_cast<RendererShaderDK*>(shader->GetFragmentShader())->GetProgram();
 	if (!vertex || !fragment)
@@ -147,7 +206,7 @@ void Deko3DRenderer::DrawBackbufferQuad(LatteTextureView* source, RendererOutput
 	while (true)
 	{
 		const u64 fence = g_dk_command_buffer_mgr->GetCurrentFenceCounter();
-		handle = state.TextureHandle(texture->MakeView(), samplerID);
+		handle = state.TextureHandle(presentView, samplerID);
 		uniforms = state.Upload({reinterpret_cast<const u8*>(&parameters), sizeof(parameters)});
 		if (fence == g_dk_command_buffer_mgr->GetCurrentFenceCounter())
 			break;
@@ -168,130 +227,222 @@ void Deko3DRenderer::DrawBackbufferQuad(LatteTextureView* source, RendererOutput
 		state.gameFrame = true;
 }
 
-void Deko3DRenderer::State::PollFrameGeneration()
+void Deko3DRenderer::State::PollFrameGeneration(bool allowDestroyGenerator)
 {
 	try
 	{
-		if (!framePreparationStarted && SwitchLSFG_IsEnabled())
-		{
-			framePreparationStarted = true;
-			SwitchLSFGDeko_SetPreparing(true);
-			const bool performance = SwitchLSFGDeko_GetConfig().performance;
-			auto task = std::make_shared<std::packaged_task<std::string()>>([performance] {
-				SwitchThread_AllowHelperCore("Deko3D frame generation shaders");
-				std::string error;
-				if (FrameGeneration::PrepareShaders(performance, error))
-					return std::string{};
-				return error.empty() ? std::string{"Shader preparation failed"} : error;
-			});
-			framePreparation = task->get_future();
-			framePreparationThread = std::make_unique<ShaderThread>([task] { (*task)(); });
-		}
 		if (framePreparation.valid() && framePreparation.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
 		{
 			framePreparationThread.reset();
-			SwitchLSFGDeko_SetPreparing(false);
-			const std::string error = framePreparation.get();
-			if (!error.empty())
+			const FrameGeneration::PreparedShaders prepared = framePreparation.get();
+			const size_t doneSlot = (framePrepPerformance ? 1u : 0u) | (framePrepFp16 ? 2u : 0u);
+			if (!prepared.cancelled)
 			{
-				SwitchLSFGDeko_SetAvailable(false);
-				cemuLog_log(LogType::Force, "Deko3D frame generation: {}", error);
+				if (!prepared.error.empty() || prepared.directory.empty())
+				{
+					frameGenFailed = true;
+					SwitchLSFGDeko_SetAvailable(false);
+					cemuLog_log(LogType::Force, "Deko3D frame generation: {}",
+								prepared.error.empty() ? "Shader preparation failed" : prepared.error);
+				}
+				else
+				{
+					frameShaderCache[doneSlot] = {true, prepared.directory, prepared.used_fp16};
+					frameGenFailed = false;
+					SwitchLSFGDeko_SetAvailable(true);
+					cemuLog_log(LogType::Force,
+								"Deko3D frame generation: shaders ready (perf={}, fp16={}, cacheHit={}, hash={}ms, prep={}ms)",
+								framePrepPerformance, prepared.used_fp16, prepared.cache_hit,
+								prepared.read_hash_ms, prepared.prepare_ms);
+				}
 			}
-			else
+		}
+
+		const SwitchLSFGConfig cfg = SwitchLSFG_GetConfig();
+		const bool enabled = SwitchLSFG_IsEnabled();
+		if (!cfg.prepared || shutdown)
+		{
+			SwitchLSFGDeko_SetPreparing(false);
+			return;
+		}
+
+		const SwitchLSFGDekoConfig dekoCfg = SwitchLSFGDeko_GetConfig();
+		const bool wantPerf = dekoCfg.performance;
+#if defined(__SWITCH2__)
+		const bool wantFp16 = dekoCfg.useFp16;
+#else
+		const bool wantFp16 = false;
+#endif
+		const u32 wantFlowDenom = dekoCfg.flowDenominator;
+		const SwitchLSFGSchedulerConfig schedCfg{
+			.mode = cfg.mode,
+			.multiplier = cfg.multiplier,
+			.targetFps = cfg.targetFps,
+			.displayRefreshHz = CurrentDisplayRefreshHz(),
+		};
+		const u32 wantCapacity = std::clamp(SwitchLSFGScheduler::RequiredGeneratedCapacity(schedCfg), 1u, 3u);
+		const size_t wantSlot = (wantPerf ? 1u : 0u) | (wantFp16 ? 2u : 0u);
+
+		if (frameShaderCache[wantSlot].valid)
+		{
+			if (framePreparedSlot != static_cast<int>(wantSlot))
 			{
-				const auto config = SwitchLSFGDeko_GetConfig();
-				frameGenerator = CreateFrameGenerator({config.performance, 2, config.flowDenominator});
-				SwitchLSFGDeko_SetAvailable(frameGenerator != nullptr);
+				framePreparedDir = frameShaderCache[wantSlot].directory;
+				framePreparedFp16 = frameShaderCache[wantSlot].usedFp16;
+				framePreparedSlot = static_cast<int>(wantSlot);
+			}
+		}
+		else
+		{
+			framePreparedDir.clear();
+			framePreparedFp16 = false;
+			framePreparedSlot = -1;
+			if (framePreparation.valid())
+			{
+				if (framePrepPerformance != wantPerf || framePrepFp16 != wantFp16)
+					framePreparationCancel.store(true, std::memory_order_release);
+			}
+			else if (!frameGenFailed || framePrepPerformance != wantPerf || framePrepFp16 != wantFp16)
+			{
+				// Pre-warm shaders in the background whenever LSFG is prepared (even while disabled).
+				frameGenFailed = false;
+				framePreparationCancel.store(false, std::memory_order_release);
+				framePrepPerformance = wantPerf;
+				framePrepFp16 = wantFp16;
+				std::atomic_bool* cancelFlag = &framePreparationCancel;
+				auto task = std::make_shared<std::packaged_task<FrameGeneration::PreparedShaders()>>(
+					[wantPerf, wantFp16, cancelFlag] {
+						SwitchThread_AllowHelperCore("Deko3D frame generation shaders");
+						return FrameGeneration::PrepareShaders(wantPerf, wantFp16, *cancelFlag);
+					});
+				framePreparation = task->get_future();
+				framePreparationThread = std::make_unique<ShaderThread>([task] { (*task)(); });
+			}
+		}
+
+		SwitchLSFGDeko_SetPreparing(enabled && framePreparedDir.empty() && framePreparation.valid());
+
+		if (enabled && !framePreparedDir.empty())
+		{
+			const bool needsRebuild = !frameGenerator || frameGenerator->Failed() ||
+									  frameGenPerformance != wantPerf ||
+									  frameGenFp16 != framePreparedFp16 ||
+									  frameGenFlowDenominator != wantFlowDenom ||
+									  frameGenCapacity != wantCapacity;
+			if (needsRebuild && allowDestroyGenerator)
+			{
+				frameGenerator.reset();
+				const FrameGenerationConfig genCfg{wantPerf, wantCapacity, wantFlowDenom, framePreparedFp16};
+				frameGenerator = CreateFrameGenerator(genCfg, framePreparedDir);
+				if (frameGenerator)
+				{
+					frameGenPerformance = wantPerf;
+					frameGenFp16 = framePreparedFp16;
+					frameGenFlowDenominator = wantFlowDenom;
+					frameGenCapacity = wantCapacity;
+					frameGenFailed = false;
+					frameGeneratedLast = false;
+					frameScheduler.Reset();
+					SwitchLSFGDeko_SetAvailable(true);
+				}
+				else
+				{
+					frameGenFailed = true;
+					SwitchLSFGDeko_SetAvailable(false);
+				}
 			}
 		}
 	} catch (const std::exception& error)
 	{
+		framePreparationCancel.store(true, std::memory_order_release);
+		if (framePreparation.valid())
+			framePreparation.wait();
 		framePreparationThread.reset();
 		framePreparation = {};
+		frameGenFailed = true;
 		SwitchLSFGDeko_SetPreparing(false);
 		SwitchLSFGDeko_SetAvailable(false);
-		activeDisplay = nullptr;
-		frameGenerator.reset();
+		if (allowDestroyGenerator)
+		{
+			activeDisplay = nullptr;
+			frameGenerator.reset();
+		}
 		cemuLog_log(LogType::Force, "Deko3D frame generation: {}", error.what());
 	}
 }
 
-bool Deko3DRenderer::State::GenerateFrame()
+u32 Deko3DRenderer::State::GenerateFrame(bool hasNewFrame)
 {
-#if defined(__SWITCH2__)
-	// Frame generation doubles sources up to half the display's rate: 30 -> 60 fps at 60 Hz, 60 -> 120 fps at 120 Hz.
-	const double rateScale = SwitchPlatform_DisplayRefreshRate() > 60 ? 0.5 : 1.0;
-#else
-	constexpr double rateScale = 1.0;
-#endif
-	const bool requested = SwitchLSFG_IsEnabled();
-	const auto now = std::chrono::steady_clock::now();
-	const double interval = lastSource.time_since_epoch().count() ? std::chrono::duration<double>(now - lastSource).count() : 0;
-	lastSource = now;
-	if (!requested || rateDecision != 0)
-	{
-		if (interval >= 0.004 && interval <= 0.1)
-		{
-			sourceInterval = sourceSamples ? sourceInterval * 0.875 + interval * 0.125 : interval;
-			sourceSamples = std::min(sourceSamples + 1, 120u);
-		}
-	}
-	if (requested != frameRequested)
-	{
-		frameRequested = requested;
-		rateDecision = requested && sourceSamples >= 8 ? (sourceInterval < 0.030 * rateScale ? 1 : 0) : -1;
-		slowSamples = 0;
-		if (frameGenerator)
-			frameGenerator->Reset();
-	}
-	if (!requested || !frameGenerator)
-	{
-		SwitchLSFGDeko_SetHighRate(false);
-#if defined(__SWITCH2__)
-		if (!requested)
-			SwitchLSFGDeko_SetHighRateSource(false);
-#endif
-		return false;
-	}
-	if (interval > 0.25)
-	{
-		frameGenerator->Reset();
-		return false;
-	}
-	if (rateDecision < 0 && sourceSamples >= 8)
-		rateDecision = sourceInterval < 0.030 * rateScale ? 1 : 0;
+	const SwitchLSFGConfig cfg = SwitchLSFG_GetConfig();
+	const bool enabled = SwitchLSFG_IsEnabled();
+	const bool resetSession = SwitchLSFG_TakeSessionReset();
+	const bool generatedLast = std::exchange(frameGeneratedLast, false);
+	const bool active = enabled && frameGenerator && !frameGenerator->Failed() && !SwitchLSFG_IsFastForward();
+
+	const SwitchLSFGSchedulerConfig schedCfg{
+		.mode = cfg.mode,
+		.multiplier = cfg.multiplier,
+		.targetFps = cfg.targetFps,
+		.displayRefreshHz = CurrentDisplayRefreshHz(),
+	};
+	frameScheduler.Configure(schedCfg);
+
+	const SwitchLSFGFramePlan plan = frameScheduler.Evaluate(
+		MonotonicSeconds(), active, hasNewFrame, SwitchLSFG_GetSpeedControlState(), resetSession);
+
 #if defined(__SWITCH2__)
 	// (against 60 Hz whatever the display runs at, and kept while frame generation is on)
-	if (sourceSamples >= 8 && sourceInterval > 0 && sourceInterval < 0.030)
+	if (!enabled)
+		SwitchLSFGDeko_SetHighRateSource(false);
+	else if (active && plan.smoothedSourceFps >= 44.0f)
 		SwitchLSFGDeko_SetHighRateSource(true);
 #endif
-	if (rateDecision == 1)
+
+	if (!active)
 	{
-		slowSamples = interval >= 0.0315 * rateScale ? slowSamples + 1 : interval > 0 ? 0
-																		  : slowSamples;
-		if (slowSamples < 16)
-		{
-			SwitchLSFGDeko_SetHighRate(true);
-			return false;
-		}
-		rateDecision = 0;
-		slowSamples = 0;
+		SwitchLSFGDeko_SetHighRate(false);
+		if (resetSession && frameGenerator)
+			frameGenerator->Reset();
+		return 0u;
 	}
-	SwitchLSFGDeko_SetHighRate(false);
-	if (rateDecision < 0)
-		return false;
+
+	if (plan.highRatePassthrough && !plan.updateHistory)
+	{
+		SwitchLSFGDeko_SetHighRate(true);
+		return 0u;
+	}
+
+	if (!plan.updateHistory)
+	{
+		if (!hasNewFrame)
+			frameGeneratedLast = generatedLast;
+		SwitchLSFGDeko_SetHighRate(false);
+		return 0u;
+	}
+
+	SwitchLSFGDeko_SetHighRate(plan.highRatePassthrough);
+	if (!generatedLast || plan.resetHistory)
+		frameGenerator->Reset();
+
 	try
 	{
 		const auto& source = ActiveDisplay();
-		return frameGenerator->Generate(&source, {0, 0, static_cast<int>(source.Width()), static_cast<int>(source.Height())});
+		const u32 count = frameGenerator->Generate(
+			&source,
+			{0, 0, static_cast<int>(source.Width()), static_cast<int>(source.Height())},
+			plan.count > 0u ? plan.timestamps.data() : nullptr,
+			plan.count);
+		frameGeneratedLast = true;
+		return count;
 	} catch (const std::exception& error)
 	{
 		SwitchLSFGDeko_SetAvailable(false);
+		frameGenFailed = true;
 		activeDisplay = nullptr;
 		frameGenerator.reset();
 		InvalidateCachedState();
 		cemuLog_log(LogType::Force, "Deko3D frame generation: {}", error.what());
-		return false;
+		return 0u;
 	}
 }
 
@@ -361,9 +512,8 @@ void Deko3DRenderer::State::FollowWindowSize()
 	if (frameGenerator)
 		frameGenerator->Reset();
 	activeDisplay = nullptr;
-	lastSource = {};
-	sourceSamples = 0;
-	rateDecision = -1;
+	frameGeneratedLast = false;
+	frameScheduler.Reset();
 	Invalidate();
 }
 #endif
@@ -382,24 +532,36 @@ void Deko3DRenderer::SwapBuffers(bool tv, bool drc)
 		if (!mainOutput)
 			return;
 	}
+	const bool hasNewFrame = SwitchLSFG_TakeNextFrameIsNew();
+	SwitchLSFG_SetLastGeneratedCount(0);
 	if (SwitchPlatform_TakeGamePadLayoutChange())
 	{
 		if (state.frameGenerator)
 			state.frameGenerator->Reset();
-		state.lastSource = {};
-		state.sourceSamples = 0;
-		state.rateDecision = -1;
+		state.frameGeneratedLast = false;
+		state.frameScheduler.Reset();
 	}
-	state.PollFrameGeneration();
-	const bool generated = state.gameFrame && state.GenerateFrame();
-	state.swapchain->SetVSync(generated || GetConfig().vsync.GetValue() != 0);
-	if (generated)
-		for (u32 i = 0; i < state.frameGenerator->GetGeneratedFrameCount(); ++i)
-			state.PresentImage(*state.frameGenerator->GetGeneratedFrame(i));
+	state.PollFrameGeneration(state.activeDisplay == nullptr);
+	const u32 generatedCount = state.gameFrame ? state.GenerateFrame(hasNewFrame) : 0u;
+	state.swapchain->SetVSync(generatedCount > 0u || GetConfig().vsync.GetValue() != 0);
+	u32 presentedGenerated = 0u;
+	if (generatedCount > 0u && state.frameGenerator)
+	{
+		for (u32 i = 0; i < generatedCount; ++i)
+		{
+			if (const DKImage* generatedImage = state.frameGenerator->GetGeneratedFrame(i))
+			{
+				state.PresentImage(*generatedImage);
+				++presentedGenerated;
+			}
+		}
+	}
+	SwitchLSFG_SetLastGeneratedCount(presentedGenerated);
 	state.PresentImage(state.ActiveDisplay());
 	state.activeDisplay = nullptr;
 	state.compositeStarted = false;
 	state.gameFrame = false;
+	state.PollFrameGeneration(true);
 #if defined(__SWITCH2__)
 	state.FollowWindowSize();
 #endif

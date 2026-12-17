@@ -42,6 +42,7 @@
 #include "Cafe/HW/Latte/Core/LatteTiming.h" // vsync control
 
 #if defined(__SWITCH__)
+#include "Cafe/HW/Latte/Renderer/Vulkan/VKMakoPost.h"
 #include "platform/switch/SwitchLSFG.h"
 #include "platform/switch/SwitchPlatform.h"
 #include "platform/switch/SwitchSwkbd.h"
@@ -809,7 +810,9 @@ VulkanRenderer::VulkanRenderer() : Renderer(RendererAPI::Vulkan)
 
 #if defined(__SWITCH__)
 	VkPhysicalDeviceTimelineSemaphoreFeatures switchLsfgTimelineFeature{};
-	SwitchLSFG_PrepareDeviceFeatures(m_physicalDevice, deviceExtensionFeatures, switchLsfgTimelineFeature);
+	VkPhysicalDeviceShaderFloat16Int8Features switchLsfgFp16Feature{};
+	SwitchLSFG_PrepareDeviceFeatures(m_physicalDevice, deviceExtensionFeatures,
+		switchLsfgTimelineFeature, switchLsfgFp16Feature);
 #endif
 
 	std::vector<const char*> used_extensions;
@@ -967,6 +970,9 @@ VulkanRenderer::~VulkanRenderer()
 	if(m_occlusionQueries.queryPool != VK_NULL_HANDLE)
 		vkDestroyQueryPool(m_logicalDevice, m_occlusionQueries.queryPool, nullptr);
 
+#if defined(__SWITCH__)
+	m_makoPost.reset();
+#endif
 	vkDestroyDescriptorSetLayout(m_logicalDevice, m_swapchainDescriptorSetLayout, nullptr);
 
 	// shut down imgui
@@ -2000,6 +2006,7 @@ void VulkanRenderer::Shutdown()
 	WaitDeviceIdle();
 #if defined(__SWITCH__)
 	ProcessFinishedCommandBuffers();
+	m_makoPost.reset();
 #endif
 	// stop compilation threads
 	RendererShaderVk::Shutdown();
@@ -3401,7 +3408,9 @@ void VulkanRenderer::SwapBuffer(bool mainWindow)
 		SwitchPlatform_ApplyDisplayPacing(SwitchLSFG_IsEnabled() || GetConfig().vsync.GetValue() != 0 ? 1 : 0, false);
 #endif
 #if defined(__SWITCH__)
-	const bool lsfgPresented = mainWindow && SwitchLSFG_Present(m_presentQueue, presentInfo, result);
+	const bool nextIsNew = mainWindow ? SwitchLSFG_TakeNextFrameIsNew() : false;
+	const bool hasGameFrame = mainWindow && std::exchange(m_switchGameFrame, false) && nextIsNew;
+	const bool lsfgPresented = mainWindow && SwitchLSFG_Present(m_presentQueue, presentInfo, result, hasGameFrame);
 	if (!lsfgPresented)
 		result = vkQueuePresentKHR(m_presentQueue, &presentInfo);
 #else
@@ -3623,6 +3632,47 @@ void VulkanRenderer::DrawBackbufferQuad(LatteTextureView* texView, RendererOutpu
 	LatteTextureViewVk* texViewVk = (LatteTextureViewVk*)texView;
 	draw_endRenderPass();
 
+#if defined(__SWITCH__)
+	if (mainWindow)
+		m_switchGameFrame = true;
+	VkDescriptorSet makoDescriptorSet = VK_NULL_HANDLE;
+	if (mainWindow && texView->dim == Latte::E_DIM::DIM_2D && !texView->baseTexture->isDepth && imageWidth > 0 && imageHeight > 0)
+	{
+		const SwitchMakoPostConfig makoCfg = SwitchLSFG_GetMakoPostConfig();
+		if (makoCfg.smaaEnabled || makoCfg.scalerEnabled)
+		{
+			sint32 effW = 0, effH = 0;
+			texView->baseTexture->GetEffectiveSize(effW, effH, texView->firstMip);
+			auto* samplerView = (effW > 0 && effH > 0)
+				? texViewVk->GetSamplerView(LatteTextureViewVk::LATTE_RGBA_SWIZZLE)
+				: nullptr;
+			if (samplerView && samplerView->m_textureImageView != VK_NULL_HANDLE)
+			{
+				if (!m_makoPost)
+					m_makoPost = std::make_unique<VKMakoPost>(*this);
+				const VkImageLayout srcLayout = static_cast<LatteTextureVk*>(texViewVk->baseTexture)->GetDefaultLayout();
+				bool makoScaled = false;
+				makoDescriptorSet = m_makoPost->Process(m_state.currentCommandBuffer, GetCurrentCommandBufferId(),
+					samplerView->m_textureImageView, srcLayout,
+					static_cast<uint32>(effW), static_cast<uint32>(effH),
+					static_cast<uint32>(imageWidth), static_cast<uint32>(imageHeight),
+					useLinearTexFilter, makoCfg, m_swapchainDescriptorSetLayout, m_uniformVarBuffer, makoScaled);
+				if (makoDescriptorSet != VK_NULL_HANDLE)
+				{
+					m_state.currentPipeline = VK_NULL_HANDLE;
+					if (makoScaled)
+					{
+						if (shader == RendererOutputShader::s_bicubic_shader || shader == RendererOutputShader::s_hermit_shader)
+							shader = RendererOutputShader::s_copy_shader;
+						else if (shader == RendererOutputShader::s_bicubic_shader_ud || shader == RendererOutputShader::s_hermit_shader_ud)
+							shader = RendererOutputShader::s_copy_shader_ud;
+					}
+				}
+			}
+		}
+	}
+#endif
+
 	// barrier for input texture
 	VkMemoryBarrier memoryBarrier{};
 	memoryBarrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
@@ -3655,7 +3705,13 @@ void VulkanRenderer::DrawBackbufferQuad(LatteTextureView* texView, RendererOutpu
 	scissor.extent = chainInfo.getExtent();
 	vkCmdSetScissor(m_state.currentCommandBuffer, 0, 1, &scissor);
 
+#if defined(__SWITCH__)
+	auto descriptSet = (makoDescriptorSet != VK_NULL_HANDLE)
+		? makoDescriptorSet
+		: backbufferBlit_createDescriptorSet(m_swapchainDescriptorSetLayout, texViewVk, useLinearTexFilter);
+#else
 	auto descriptSet = backbufferBlit_createDescriptorSet(m_swapchainDescriptorSetLayout, texViewVk, useLinearTexFilter);
+#endif
 
 	vkCmdBeginRenderPass(m_state.currentCommandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
 

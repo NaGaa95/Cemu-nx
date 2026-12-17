@@ -103,6 +103,8 @@ if(PLATFORM_SWITCH)
 		platform/switch/SwitchAmiibo.cpp
 		platform/switch/SwitchOverlay.cpp
 		platform/switch/SwitchSaltyNX.cpp
+		platform/switch/SwitchLSFGScheduler.cpp
+		platform/switch/SwitchLSFGState.cpp
 		${SWITCH_LSFG_CONTROL}
 		platform/switch/SwitchToys.cpp
 		platform/switch/SwitchSwkbd.cpp

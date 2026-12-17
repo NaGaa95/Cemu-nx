@@ -124,12 +124,16 @@ void Deko3DRenderer::Shutdown()
 	if (!m_state || m_state->shutdown)
 		return;
 	m_state->shutdown = true;
+	m_state->framePreparationCancel.store(true, std::memory_order_release);
 	if (m_state->framePreparation.valid())
 		m_state->framePreparation.wait();
 	m_state->framePreparationThread.reset();
 	RendererShaderDK::ShutdownCompiler();
 	m_state->Submit(true);
 	g_dk_context->WaitIdle();
+	m_state->activeDisplay = nullptr;
+	m_state->frameGenerator.reset();
+	m_state->makoPost.reset();
 	DeleteFontTextures();
 	for (auto* image : m_state->uiTextures)
 		delete image;

@@ -19,6 +19,7 @@
 #include "Cafe/OS/libs/swkbd/swkbd.h"
 #if defined(__SWITCH__)
 #include "platform/switch/SwitchGameShare.h"
+#include "platform/switch/SwitchLSFG.h"
 #include "platform/switch/SwitchPlatform.h"
 #include "platform/switch/SwitchSaltyNX.h"
 #endif
@@ -734,6 +735,11 @@ void LatteRenderTarget_itHLESwapScanBuffer()
 	FrameBenchmarkHelper::FrameEnd();
 	LatteGPUState.frameCounter++;
 #if defined(__SWITCH__)
+	const bool hasNewFrame = SwitchPlatform_IsGamePadOnly()
+		? s_scanCopiedSinceSwap[1]
+		: (SwitchPlatform_IsGamePadOutputActive()
+			? (s_scanCopiedSinceSwap[0] || s_scanCopiedSinceSwap[1])
+			: s_scanCopiedSinceSwap[0]);
 	// A swap with no copy shows the previous image, not a cleared swapchain image.
 	for (size_t i = 0; i < 2; i++)
 	{
@@ -744,11 +750,17 @@ void LatteRenderTarget_itHLESwapScanBuffer()
 		s_scanCopiedSinceSwap[i] = false;
 	}
 	LatteRenderTarget_finalizeCompositeFrame();
+	SwitchLSFG_TakeLastGeneratedCount();
+	SwitchLSFG_SetNextFrameIsNew(hasNewFrame);
 #endif
 	g_renderer->SwapBuffers(true, true);
 #if defined(__SWITCH__)
-	const auto api = g_renderer->GetType();
-	saltynx_frame(api == RendererAPI::Vulkan ? 3 : api == RendererAPI::OpenGL ? 2 : 1);
+	const uint32 lsfgGenerated = SwitchLSFG_TakeLastGeneratedCount();
+	if (hasNewFrame)
+	{
+		const auto api = g_renderer->GetType();
+		saltynx_frame_count(api == RendererAPI::Vulkan ? 3 : api == RendererAPI::OpenGL ? 2 : 1, 1u + lsfgGenerated);
+	}
 #endif
 
 	catchOpenGLError();

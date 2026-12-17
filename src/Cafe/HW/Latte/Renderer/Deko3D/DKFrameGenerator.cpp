@@ -47,7 +47,12 @@ namespace Deko3D
 
 		constexpr std::chrono::nanoseconds DISPLAY_INTERVAL = std::chrono::nanoseconds(1'000'000'000 / 60);
 
+#if defined(__SWITCH2__)
+		constexpr u64 MEMORY_BUDGET = 256 * 1024 * 1024;
+#else
 		constexpr u64 MEMORY_BUDGET = 128 * 1024 * 1024;
+#endif
+		constexpr u32 UNIFORM_RING_SLOTS = 4;
 
 		constexpr u32 NO_IMAGE = ~0u;
 
@@ -123,10 +128,10 @@ namespace Deko3D
 			DKFrameGenerator(const DKFrameGenerator&) = delete;
 			DKFrameGenerator& operator=(const DKFrameGenerator&) = delete;
 
-			bool Initialize();
+			bool Initialize(const std::string& directory);
 
 			const DKImage* GetInputTarget(u32 width, u32 height) override;
-			bool Generate(const DKImage* frame, const FrameRect& rect) override;
+			u32 Generate(const DKImage* frame, const FrameRect& rect, const float* timestamps, u32 count) override;
 			const DKImage* GetGeneratedFrame(u32 index) const override;
 			u32 GetGeneratedFrameCount() const override
 			{
@@ -136,13 +141,17 @@ namespace Deko3D
 			{
 				return DISPLAY_INTERVAL;
 			}
+			bool Failed() const override
+			{
+				return m_failed;
+			}
 			void Reset() override
 			{
 				m_frames_since_reset = 0;
 			}
 
 		  private:
-			bool LoadChain();
+			bool LoadChain(const std::string& directory);
 			bool LoadModules();
 
 			bool Allocate(u32 width, u32 height);
@@ -150,11 +159,12 @@ namespace Deko3D
 			bool AllocateImages();
 			void WriteDescriptors();
 			void WriteUniformBuffers();
+			void UpdateUniformSlot(u32 ring_slot, const float* timestamps, u32 count);
 
 			const DkImage* GetChainImage(u32 index) const;
 
-			void Emit(DkCmdBuf cmdbuf, const backend::DispatchBinding& binding);
-			bool Record(DkCmdBuf cmdbuf, u32 dispatch, u32 phase);
+			void Emit(DkCmdBuf cmdbuf, const backend::DispatchBinding& binding, u32 ring_slot);
+			bool Record(DkCmdBuf cmdbuf, u32 dispatch, u32 phase, u32 ring_slot);
 			void Barrier(DkCmdBuf cmdbuf, u32 invalidate);
 			void MarkImage(u32 image, u8 hazard);
 
@@ -188,16 +198,21 @@ namespace Deko3D
 
 			u32 m_frame = 0;
 			u32 m_frames_since_reset = 0;
+			u32 m_uniform_ring_cursor = 0;
+			bool m_use_fp16 = false;
 			bool m_failed = false;
 		};
 
 		DKFrameGenerator::DKFrameGenerator(const FrameGenerationConfig& config)
 			: m_graph_config{
 				  .performance = config.performance,
-				  .generated_frames = config.multiplier - 1,
+				  .generated_frames = std::clamp(config.generated_frames, 1u, graph::max_generated_frames),
 				  .flow_numerator = 1,
 				  .flow_denominator = config.flow_scale,
 			  }
+#if defined(__SWITCH2__)
+			  , m_use_fp16(config.use_fp16)
+#endif
 		{
 		}
 
@@ -214,14 +229,13 @@ namespace Deko3D
 			m_failed = true;
 		}
 
-		bool DKFrameGenerator::Initialize()
+		bool DKFrameGenerator::Initialize(const std::string& directory)
 		{
-			return LoadChain() && LoadModules();
+			return LoadChain(directory) && LoadModules();
 		}
 
-		bool DKFrameGenerator::LoadChain()
+		bool DKFrameGenerator::LoadChain(const std::string& directory)
 		{
-			const std::string directory = FrameGeneration::GetCacheDirectory(m_graph_config.performance);
 			if (const lsfg::ErrorCode code = lsfg::cache::read(directory, m_cache); !lsfg::succeeded(code))
 			{
 				Fail(code == lsfg::ErrorCode::cache_missing ? "its shaders are missing. Relaunch the game to rebuild them." : fmt::format("its shaders could not be read ({}). Relaunch the game to rebuild them.", lsfg::error_name(code)));
@@ -339,7 +353,7 @@ namespace Deko3D
 
 			const backend::Request request{
 				.config = m_graph_config,
-				.precision = lsfg::cache::Precision::high,
+				.precision = m_use_fp16 ? lsfg::cache::Precision::low : lsfg::cache::Precision::high,
 				.output = {width, height},
 				.memory_budget_bytes = MEMORY_BUDGET,
 			};
@@ -392,7 +406,8 @@ namespace Deko3D
 			if (m_plan.uniform_buffers != 0)
 			{
 				m_uniform_memory =
-					CreateBlock(static_cast<u64>(m_plan.uniform_buffers) * backend::uniform_buffer_stride,
+					CreateBlock(static_cast<u64>(UNIFORM_RING_SLOTS) * m_plan.uniform_buffers *
+									backend::uniform_buffer_stride,
 								DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached,
 								"frame generation uniform buffers");
 			}
@@ -545,10 +560,36 @@ namespace Deko3D
 				return;
 
 			u8* buffers = static_cast<u8*>(m_uniform_memory.getCpuAddr());
-			for (u32 i = 0; i < m_plan.uniform_buffers; ++i)
+			const u32 slot_stride = m_plan.uniform_buffers * backend::uniform_buffer_stride;
+			for (u32 ring = 0; ring < UNIFORM_RING_SLOTS; ++ring)
 			{
-				const graph::ConstantBuffer contents = graph::constant_buffer(i, m_graph_config);
-				std::memcpy(buffers + i * backend::uniform_buffer_stride, &contents, sizeof(contents));
+				for (u32 i = 0; i < m_plan.uniform_buffers; ++i)
+				{
+					const graph::ConstantBuffer contents = graph::constant_buffer(i, m_graph_config);
+					std::memcpy(buffers + ring * slot_stride + i * backend::uniform_buffer_stride, &contents,
+								sizeof(contents));
+				}
+			}
+		}
+
+		void DKFrameGenerator::UpdateUniformSlot(u32 ring_slot, const float* timestamps, u32 count)
+		{
+			if (!m_uniform_memory || m_plan.uniform_buffers == 0)
+				return;
+
+			u8* buffers = static_cast<u8*>(m_uniform_memory.getCpuAddr());
+			const u32 slot_offset = ring_slot * m_plan.uniform_buffers * backend::uniform_buffer_stride;
+			const u32 n = std::min(count, m_graph_config.generated_frames);
+			for (u32 i = 0; i < n; ++i)
+			{
+				const u32 buf_idx = 1u + i;
+				if (buf_idx >= m_plan.uniform_buffers)
+					break;
+				graph::ConstantBuffer contents = graph::constant_buffer(buf_idx, m_graph_config);
+				if (timestamps)
+					contents.timestamp = std::clamp(timestamps[i], 0.05f, 0.95f);
+				std::memcpy(buffers + slot_offset + buf_idx * backend::uniform_buffer_stride, &contents,
+							sizeof(contents));
 			}
 		}
 
@@ -583,7 +624,7 @@ namespace Deko3D
 			m_hazards[image] |= hazard;
 		}
 
-		void DKFrameGenerator::Emit(DkCmdBuf cmdbuf, const backend::DispatchBinding& binding)
+		void DKFrameGenerator::Emit(DkCmdBuf cmdbuf, const backend::DispatchBinding& binding, u32 ring_slot)
 		{
 			const DkShader* shader = &m_shaders[binding.pass];
 			dkCmdBufBindShaders(cmdbuf, DkStageFlag_Compute, &shader, 1);
@@ -612,8 +653,9 @@ namespace Deko3D
 
 			if (binding.uniform_slot != backend::no_slot)
 			{
+				const u32 slot_offset = ring_slot * m_plan.uniform_buffers * backend::uniform_buffer_stride;
 				dkCmdBufBindUniformBuffer(cmdbuf, DkStage_Compute, binding.uniform_slot,
-										  m_uniform_memory.getGpuAddr() +
+										  m_uniform_memory.getGpuAddr() + slot_offset +
 											  binding.uniform_buffer * backend::uniform_buffer_stride,
 										  backend::uniform_buffer_stride);
 			}
@@ -621,7 +663,7 @@ namespace Deko3D
 			dkCmdBufDispatchCompute(cmdbuf, binding.groups_x, binding.groups_y, 1);
 		}
 
-		bool DKFrameGenerator::Record(DkCmdBuf cmdbuf, u32 dispatch, u32 phase)
+		bool DKFrameGenerator::Record(DkCmdBuf cmdbuf, u32 dispatch, u32 phase, u32 ring_slot)
 		{
 			backend::DispatchBinding binding;
 			if (const lsfg::ErrorCode code =
@@ -655,7 +697,7 @@ namespace Deko3D
 			for (u32 i = 0; i < binding.storage_count; ++i)
 				MarkImage(binding.storages[i].image, HAZARD_WRITTEN);
 
-			Emit(cmdbuf, binding);
+			Emit(cmdbuf, binding, ring_slot);
 			return true;
 		}
 
@@ -671,18 +713,25 @@ namespace Deko3D
 			return m_history[m_frame % graph::history_image_count].get();
 		}
 
-		bool DKFrameGenerator::Generate(const DKImage* frame, const FrameRect& rect)
+		u32 DKFrameGenerator::Generate(const DKImage* frame, const FrameRect& rect, const float* timestamps, u32 count)
 		{
 			if (m_failed || rect.GetWidth() <= 0 || rect.GetHeight() <= 0)
-				return false;
+				return 0;
 
 			const u32 width = static_cast<u32>(rect.GetWidth());
 			const u32 height = static_cast<u32>(rect.GetHeight());
 			if ((width != m_width || height != m_height) && !Allocate(width, height))
 			{
 				ReleaseAllocation();
-				return false;
+				return 0;
 			}
+
+			const bool ready_after = (m_frames_since_reset + 1u) > m_schedule.warmup_frames;
+			const u32 active_stages = ready_after ? std::min(count, m_graph_config.generated_frames) : 0u;
+			const u32 ring_slot = m_uniform_ring_cursor;
+			m_uniform_ring_cursor = (m_uniform_ring_cursor + 1u) % UNIFORM_RING_SLOTS;
+			if (active_stages > 0u)
+				UpdateUniformSlot(ring_slot, timestamps, active_stages);
 
 			const DkCmdBuf cmdbuf = g_dk_command_buffer_mgr->GetCurrentCommandBuffer();
 
@@ -711,11 +760,26 @@ namespace Deko3D
 			bool recorded = true;
 			if (m_frame < m_waves.size() && m_waves[m_frame].size() == m_cache.graph.dispatches.size())
 			{
+				bool pending_wait = false;
+				u32 pending_invalidate = 0;
 				for (const backend::waves::Step& step : m_waves[m_frame])
 				{
 					if (step.wait)
-						dkCmdBufBarrier(cmdbuf, DkBarrier_Primitives,
-										step.invalidate ? static_cast<u32>(DkInvalidateFlags_Image) : 0u);
+					{
+						pending_wait = true;
+						if (step.invalidate)
+							pending_invalidate |= static_cast<u32>(DkInvalidateFlags_Image);
+					}
+					// Always run stage 0 (prepass: mipmaps/alpha/beta) so temporal optical-flow history stays
+					// coherent; only run generation stages 1..active_stages requested by the scheduler.
+					if (m_cache.graph.dispatches[step.dispatch].stage > active_stages)
+						continue;
+					if (pending_wait)
+					{
+						dkCmdBufBarrier(cmdbuf, DkBarrier_Primitives, pending_invalidate);
+						pending_wait = false;
+						pending_invalidate = 0;
+					}
 					backend::DispatchBinding binding;
 					if (const lsfg::ErrorCode code =
 							backend::bind(m_cache, m_plan, m_descriptors, step.dispatch, m_frame, binding);
@@ -725,7 +789,7 @@ namespace Deko3D
 						recorded = false;
 						break;
 					}
-					Emit(cmdbuf, binding);
+					Emit(cmdbuf, binding, ring_slot);
 				}
 			}
 			else
@@ -735,7 +799,11 @@ namespace Deko3D
 				m_hazard_images.clear();
 
 				for (u32 dispatch = 0; recorded && dispatch < m_cache.graph.dispatches.size(); ++dispatch)
-					recorded = Record(cmdbuf, dispatch, m_frame);
+				{
+					if (m_cache.graph.dispatches[dispatch].stage > active_stages)
+						continue;
+					recorded = Record(cmdbuf, dispatch, m_frame, ring_slot);
+				}
 			}
 
 			dkCmdBufBarrier(cmdbuf, DkBarrier_Primitives,
@@ -743,11 +811,11 @@ namespace Deko3D
 			InvalidateCachedState();
 
 			if (!recorded)
-				return false;
+				return 0;
 
 			m_frame = (m_frame + 1) % m_schedule.cycle;
 			++m_frames_since_reset;
-			return m_frames_since_reset > m_schedule.warmup_frames;
+			return active_stages;
 		}
 
 		const DKImage* DKFrameGenerator::GetGeneratedFrame(u32 index) const
@@ -757,10 +825,10 @@ namespace Deko3D
 	} // namespace
 
 	std::unique_ptr<FrameGenerator>
-	CreateFrameGenerator(const FrameGenerationConfig& config)
+	CreateFrameGenerator(const FrameGenerationConfig& config, const std::string& directory)
 	{
 		auto generator = std::make_unique<DKFrameGenerator>(config);
-		if (!generator->Initialize())
+		if (!generator->Initialize(directory))
 			return nullptr;
 
 		return generator;

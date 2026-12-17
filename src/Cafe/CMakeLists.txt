@@ -547,6 +547,12 @@ if (ENABLE_VULKAN)
     HW/Latte/Renderer/Vulkan/VulkanSurfaceCopy.cpp
     HW/Latte/Renderer/Vulkan/VulkanTextureReadback.h
   )
+  if (PLATFORM_SWITCH)
+    target_sources(CemuCafe PRIVATE
+      HW/Latte/Renderer/Vulkan/VKMakoPost.cpp
+      HW/Latte/Renderer/Vulkan/VKMakoPost.h
+    )
+  endif()
 endif()
 
 if(APPLE)

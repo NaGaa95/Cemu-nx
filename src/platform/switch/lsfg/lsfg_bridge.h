@@ -34,12 +34,16 @@ typedef struct LsfgNxCreateInfo {
   uint32_t swapchain_image_count;
 
   const char *shader_dll_path;
+  const char *pipeline_cache_path; /* optional: NULL selects Cemu's default cache path */
   float flow_scale;
   bool performance_mode;
+  uint32_t max_generated_frames; /* 1..3 (2x..4x) */
+  bool allow_fp16;               /* true only when shaderFloat16 is enabled on device */
 } LsfgNxCreateInfo;
 
 LsfgNxRuntime *lsfg_nx_create(const LsfgNxCreateInfo *info);
 void lsfg_nx_destroy(LsfgNxRuntime *runtime);
+void lsfg_nx_reset_history(LsfgNxRuntime *runtime);
 
 /*
  * Returns true when the bridge consumed the presentation and wrote result.
@@ -47,7 +51,9 @@ void lsfg_nx_destroy(LsfgNxRuntime *runtime);
  * an ordinary presentation while the user has LSFG enabled.
  */
 bool lsfg_nx_present(LsfgNxRuntime *runtime, VkQueue queue,
-                     const VkPresentInfoKHR *present_info, VkResult *result);
+                     const VkPresentInfoKHR *present_info,
+                     const float *timestamps, uint32_t generated_count,
+                     uint32_t *out_generated_presented, VkResult *result);
 
 #ifdef __cplusplus
 }

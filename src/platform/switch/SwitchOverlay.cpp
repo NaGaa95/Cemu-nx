@@ -31,6 +31,7 @@ namespace
 enum class Page
 {
 	Main,
+	FrameGeneration,
 	Hotkeys,
 	Accessories,
 	ToySlots,
@@ -84,6 +85,110 @@ enum MainItem
 constexpr float kMainRowHeight = 38.0f;
 constexpr int kAccessoryMenuItems = 4;
 constexpr int kPositionCount = 7;
+
+enum class FgItem : uint8_t
+{
+	LsfgEnabled,
+	LosslessDll,
+	Mode,
+	Multiplier,
+	TargetFps,
+	FlowScale,
+	Performance,
+#if defined(__SWITCH2__)
+	HighRefresh120Hz,
+	Fp16,
+#endif
+	MakoScaler,
+	MakoSharpness,
+	MakoSmaa,
+	Back,
+};
+
+struct FgItemList
+{
+	std::array<FgItem, 13> items{};
+	int count = 0;
+};
+
+bool IsFrameGenApiSupported()
+{
+	const auto api = GetConfig().graphic_api.GetValue();
+	return api == kVulkan || api == kDeko3D;
+}
+
+FgItemList BuildFrameGenItems(const SwitchLSFGConfig& cfg)
+{
+	FgItemList list{};
+	auto push = [&](FgItem item) { list.items[list.count++] = item; };
+	push(FgItem::LsfgEnabled);
+	push(FgItem::LosslessDll);
+	push(FgItem::Mode);
+	if (cfg.mode == SwitchLSFGMode::Fixed)
+		push(FgItem::Multiplier);
+	else
+		push(FgItem::TargetFps);
+	push(FgItem::FlowScale);
+	push(FgItem::Performance);
+#if defined(__SWITCH2__)
+	push(FgItem::HighRefresh120Hz);
+	push(FgItem::Fp16);
+#endif
+	push(FgItem::MakoScaler);
+	push(FgItem::MakoSharpness);
+	push(FgItem::MakoSmaa);
+	push(FgItem::Back);
+	return list;
+}
+
+const char* FlowScaleName(float flowScale)
+{
+	if (flowScale >= 1.0f)
+		return "Full";
+	if (flowScale >= 0.5f)
+		return "Half";
+	return "Quarter";
+}
+
+std::string TargetFpsName(uint32_t targetFps)
+{
+	if (targetFps == 0u)
+	{
+#if defined(__SWITCH2__)
+		return "Auto (Display)";
+#else
+		return "Auto (60 Hz)";
+#endif
+	}
+	return std::to_string(targetFps) + " FPS";
+}
+
+std::string FrameGenerationSummary()
+{
+	if (!IsFrameGenApiSupported())
+		return "Unsupported >";
+#if defined(ENABLE_DEKO3D)
+	if (SwitchLSFGDeko_IsPreparing())
+		return "Preparing >";
+#endif
+	const SwitchLSFGConfig cfg = SwitchLSFG_GetConfig();
+	const SwitchMakoPostConfig mako = SwitchLSFG_GetMakoPostConfig();
+	std::string summary;
+	if (SwitchLSFG_IsEnabled())
+	{
+		if (SwitchLSFG_IsHighRatePassthrough())
+			summary = "Native rate";
+		else if (cfg.mode == SwitchLSFGMode::Fixed)
+			summary = "Fixed " + std::to_string(cfg.multiplier) + "x";
+		else
+			summary = "Adaptive";
+	}
+	else if (mako.scalerEnabled || mako.smaaEnabled)
+		summary = "MAKO";
+	else
+		summary = "Off";
+	return summary + " >";
+}
 
 constexpr std::array<HotkeyInfo, kHotkeyCount> kHotkeys{{
 	{"Open quick menu", "menu", kDefaultMenuButtons},
@@ -433,7 +538,11 @@ void ApplyOverlaySettings()
 		config.overlay.position = static_cast<ScreenPosition>(position);
 	}
 	if (s_fastForwardToggleRequests.exchange(0, std::memory_order_acq_rel) & 1)
-		ActiveSettings::SetTimerShiftFactor(ActiveSettings::GetTimerShiftFactor() < 3 ? 3 : 1);
+	{
+		const uint8 nextShift = ActiveSettings::GetTimerShiftFactor() < 3 ? 3 : 1;
+		ActiveSettings::SetTimerShiftFactor(nextShift);
+		SwitchLSFG_SetFastForward(nextShift < 3);
+	}
 }
 
 void CenteredText(const char* text)
@@ -453,9 +562,13 @@ void SelectableRow(const std::string& label, int index, float height = 48.0f)
 }
 
 void OptionRow(const char* label, int index, std::string_view value = {},
-	std::optional<bool> toggle = std::nullopt, float height = kMainRowHeight)
+	std::optional<bool> toggle = std::nullopt, float height = kMainRowHeight, bool enabled = true)
 {
+	if (!enabled)
+		ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(128, 146, 162, 200));
 	SelectableRow(label, index, height);
+	if (!enabled)
+		ImGui::PopStyleColor();
 	const float center = (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f;
 	float right = ImGui::GetItemRectMax().x - 12.0f * s_scale;
 	ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -465,10 +578,14 @@ void OptionRow(const char* label, int index, std::string_view value = {},
 		const float width = trackHeight * 9.0f / 5.0f;
 		const float inset = 3.0f * s_scale;
 		const float radius = trackHeight * 0.5f - inset;
+		const ImU32 trackCol = enabled
+			? (*toggle ? IM_COL32(75, 155, 222, 255) : IM_COL32(58, 68, 82, 255))
+			: (*toggle ? IM_COL32(56, 98, 132, 170) : IM_COL32(46, 54, 64, 170));
+		const ImU32 knobCol = enabled ? IM_COL32(245, 250, 255, 255) : IM_COL32(168, 180, 190, 200);
 		draw->AddRectFilled({right - width, center - trackHeight * 0.5f}, {right, center + trackHeight * 0.5f},
-			*toggle ? IM_COL32(75, 155, 222, 255) : IM_COL32(58, 68, 82, 255), trackHeight * 0.5f);
+			trackCol, trackHeight * 0.5f);
 		const float knob = *toggle ? right - inset - radius : right - width + inset + radius;
-		draw->AddCircleFilled({knob, center}, radius, IM_COL32(245, 250, 255, 255));
+		draw->AddCircleFilled({knob, center}, radius, knobCol);
 		right -= width + 12.0f * s_scale;
 	}
 	if (!value.empty())
@@ -480,7 +597,7 @@ void OptionRow(const char* label, int index, std::string_view value = {},
 			return;
 		draw->PushClipRect({left, ImGui::GetItemRectMin().y}, {right, ImGui::GetItemRectMax().y}, true);
 		draw->AddText({std::max(left, right - size.x), center - size.y * 0.5f},
-			IM_COL32(177, 205, 225, 255), value.data(), end);
+			enabled ? IM_COL32(177, 205, 225, 255) : IM_COL32(118, 136, 152, 200), value.data(), end);
 		draw->PopClipRect();
 	}
 }
@@ -498,21 +615,8 @@ void RenderMainPage()
 		OptionRow("GameShare screen", MainGamePad, SwitchGameShare_SwapRoles() ? "TV" : "GamePad");
 	else
 		OptionRow("GamePad screen", MainGamePad, GamePadLayoutName(SwitchPlatform_GetGamePadLayout()));
-	const bool frameGenerationPrepared = SwitchLSFG_IsPrepared();
-	bool frameGenerationAvailable = frameGenerationPrepared && SwitchLSFG_IsAvailable();
-	const bool frameGenerationEnabled = SwitchLSFG_IsEnabled();
-	const char* frameGenerationStatus = frameGenerationAvailable ?
-		(frameGenerationEnabled && SwitchLSFG_IsHighRatePassthrough() ? "Native rate" : "") :
-		(frameGenerationPrepared ? "Unavailable" : "Not prepared");
-#if defined(ENABLE_DEKO3D)
-	if (SwitchLSFGDeko_IsPreparing())
-	{
-		frameGenerationAvailable = false;
-		frameGenerationStatus = "Preparing";
-	}
-#endif
-	OptionRow("Frame generation", MainFrameGeneration, frameGenerationStatus,
-		frameGenerationAvailable ? std::optional{frameGenerationEnabled} : std::nullopt);
+	const std::string fgSummary = FrameGenerationSummary();
+	OptionRow("Frame generation", MainFrameGeneration, fgSummary);
 	OptionRow("FPS counter", MainFps, {}, config.overlay.fps);
 	OptionRow("Overlay position", MainPosition, PositionName(config.overlay.position));
 	OptionRow("Runtime hotkeys", MainHotkeys, ">");
@@ -521,6 +625,96 @@ void RenderMainPage()
 	SwitchAmiibo_GetStatus(amiiboStatus, sizeof(amiiboStatus));
 	OptionRow("Scan Amiibo", MainAmiibo, amiiboStatus);
 	OptionRow("Exit to launcher", MainExit);
+}
+
+void RenderFrameGenerationPage()
+{
+	const bool supportedApi = IsFrameGenApiSupported();
+	const SwitchLSFGConfig cfg = SwitchLSFG_GetConfig();
+	const SwitchMakoPostConfig mako = SwitchLSFG_GetMakoPostConfig();
+	const bool prepared = supportedApi && cfg.prepared;
+	const bool lsfgAvailable = prepared && SwitchLSFG_IsAvailable();
+	const bool lsfgEnabled = SwitchLSFG_IsEnabled();
+	bool preparing = false;
+#if defined(ENABLE_DEKO3D)
+	preparing = SwitchLSFGDeko_IsPreparing();
+#endif
+	const char* lsfgStatus = "";
+	if (!supportedApi)
+		lsfgStatus = "Unsupported";
+	else if (preparing)
+		lsfgStatus = "Preparing";
+	else if (!prepared)
+		lsfgStatus = "Not prepared";
+	else if (!lsfgAvailable)
+		lsfgStatus = "Unavailable";
+	else if (lsfgEnabled && SwitchLSFG_IsHighRatePassthrough())
+		lsfgStatus = "Native rate";
+
+	const FgItemList list = BuildFrameGenItems(cfg);
+	for (int i = 0; i < list.count; ++i)
+	{
+		switch (list.items[i])
+		{
+		case FgItem::LsfgEnabled:
+			OptionRow("LSFG", i, lsfgStatus,
+				(lsfgAvailable || preparing) ? std::optional{lsfgEnabled} : std::nullopt,
+				kMainRowHeight, lsfgAvailable || preparing);
+			break;
+		case FgItem::LosslessDll:
+			OptionRow("Lossless.dll", i, SwitchLSFG_IsInstalled() ? "Installed" : "Missing",
+				std::nullopt, kMainRowHeight, true);
+			break;
+		case FgItem::Mode:
+			OptionRow("Mode", i, cfg.mode == SwitchLSFGMode::Fixed ? "Fixed" : "Adaptive",
+				std::nullopt, kMainRowHeight, prepared);
+			break;
+		case FgItem::Multiplier:
+		{
+			const std::string mult = std::to_string(cfg.multiplier) + "x";
+			OptionRow("Multiplier", i, mult, std::nullopt, kMainRowHeight, prepared);
+			break;
+		}
+		case FgItem::TargetFps:
+		{
+			const std::string target = TargetFpsName(cfg.targetFps);
+			OptionRow("Adaptive target", i, target, std::nullopt, kMainRowHeight, prepared);
+			break;
+		}
+		case FgItem::FlowScale:
+			OptionRow("Flow resolution", i, FlowScaleName(cfg.flowScale),
+				std::nullopt, kMainRowHeight, prepared);
+			break;
+		case FgItem::Performance:
+			OptionRow("Performance mode", i, {}, cfg.performanceMode, kMainRowHeight, prepared);
+			break;
+#if defined(__SWITCH2__)
+		case FgItem::HighRefresh120Hz:
+			OptionRow("120 Hz Docked Mode", i, {}, cfg.highRefresh120Hz, kMainRowHeight, prepared);
+			break;
+		case FgItem::Fp16:
+			OptionRow("Half precision (FP16)", i, cfg.useFp16 ? "On (launch)" : "Off (launch)",
+				std::nullopt, kMainRowHeight, false);
+			break;
+#endif
+		case FgItem::MakoScaler:
+			OptionRow("MAKO Scaler", i, {}, mako.scalerEnabled, kMainRowHeight, supportedApi);
+			break;
+		case FgItem::MakoSharpness:
+		{
+			const std::string sharp = std::to_string(mako.scalerSharpness) + "%";
+			OptionRow("MAKO Scaler sharpness", i, sharp,
+				std::nullopt, kMainRowHeight, supportedApi && mako.scalerEnabled);
+			break;
+		}
+		case FgItem::MakoSmaa:
+			OptionRow("MAKO SMAA", i, {}, mako.smaaEnabled, kMainRowHeight, supportedApi);
+			break;
+		case FgItem::Back:
+			OptionRow("Back", i);
+			break;
+		}
+	}
 }
 
 void RenderHotkeyPage()
@@ -659,7 +853,13 @@ void SwitchOverlay_UpdateInput(std::uint64_t down, std::uint64_t held)
 	const Page page = s_page.load(std::memory_order_acquire);
 	int selection = s_selection.load(std::memory_order_relaxed);
 	int itemCount = MainItemCount;
-	if (page == Page::Hotkeys)
+	FgItemList fgItems{};
+	if (page == Page::FrameGeneration)
+	{
+		fgItems = BuildFrameGenItems(SwitchLSFG_GetConfig());
+		itemCount = fgItems.count;
+	}
+	else if (page == Page::Hotkeys)
 		itemCount = static_cast<int>(kHotkeyCount + 2);
 	else if (page == Page::Accessories)
 		itemCount = kAccessoryMenuItems;
@@ -668,6 +868,8 @@ void SwitchOverlay_UpdateInput(std::uint64_t down, std::uint64_t held)
 	else if (page == Page::ToyFiles)
 		itemCount = SwitchToys_GetFileCount(s_toyType.load(std::memory_order_acquire)) + 1;
 
+	if (selection < 0 || selection >= itemCount)
+		selection = 0;
 	if (down & HidNpadButton_Up)
 		selection = (selection + itemCount - 1) % itemCount;
 	else if (down & HidNpadButton_Down)
@@ -709,8 +911,8 @@ void SwitchOverlay_UpdateInput(std::uint64_t down, std::uint64_t held)
 			else
 				ChangeGamePadLayout(direction);
 		}
-		else if (selection == MainFrameGeneration && adjust)
-			SwitchLSFG_RequestEnabled(!SwitchLSFG_IsEnabled());
+		else if (selection == MainFrameGeneration && confirm)
+			SetPage(Page::FrameGeneration);
 		else if (selection == MainFps && adjust)
 			s_fpsToggleRequests.fetch_add(1, std::memory_order_release);
 		else if (selection == MainPosition && adjust)
@@ -726,6 +928,81 @@ void SwitchOverlay_UpdateInput(std::uint64_t down, std::uint64_t held)
 			s_exitRequests.fetch_add(1, std::memory_order_release);
 			CloseMenu();
 		}
+		return;
+	}
+	if (page == Page::FrameGeneration)
+	{
+		if (selection < 0 || selection >= fgItems.count)
+			return;
+		const bool adjust = previous || next || confirm;
+		const int direction = previous ? -1 : 1;
+		const bool supportedApi = IsFrameGenApiSupported();
+		const SwitchLSFGConfig cfg = SwitchLSFG_GetConfig();
+		SwitchMakoPostConfig mako = SwitchLSFG_GetMakoPostConfig();
+		const bool prepared = supportedApi && cfg.prepared;
+		const FgItem item = fgItems.items[selection];
+		if (item == FgItem::LsfgEnabled && adjust && prepared)
+			SwitchLSFG_RequestEnabled(!SwitchLSFG_IsEnabled());
+		else if (item == FgItem::Mode && adjust && prepared)
+			SwitchLSFG_SetMode(cfg.mode == SwitchLSFGMode::Fixed ? SwitchLSFGMode::Adaptive : SwitchLSFGMode::Fixed);
+		else if (item == FgItem::Multiplier && adjust && prepared)
+		{
+			static constexpr uint32_t kMults[] = {2u, 3u, 4u};
+			int idx = 0;
+			for (int i = 0; i < 3; ++i)
+				if (kMults[i] == cfg.multiplier)
+					idx = i;
+			idx = (idx + direction + 3) % 3;
+			SwitchLSFG_SetMultiplier(kMults[idx]);
+		}
+		else if (item == FgItem::TargetFps && adjust && prepared)
+		{
+#if defined(__SWITCH2__)
+			static constexpr uint32_t kTargets[] = {0u, 50u, 60u, 90u, 120u};
+#else
+			static constexpr uint32_t kTargets[] = {0u, 50u, 60u};
+#endif
+			constexpr int kCount = static_cast<int>(std::size(kTargets));
+			int idx = 0;
+			for (int i = 0; i < kCount; ++i)
+				if (kTargets[i] == cfg.targetFps)
+					idx = i;
+			idx = (idx + direction + kCount) % kCount;
+			SwitchLSFG_SetTargetFps(kTargets[idx]);
+		}
+		else if (item == FgItem::FlowScale && adjust && prepared)
+		{
+			static constexpr float kFlows[] = {0.25f, 0.5f, 1.0f};
+			int idx = cfg.flowScale >= 1.0f ? 2 : (cfg.flowScale >= 0.5f ? 1 : 0);
+			idx = (idx + direction + 3) % 3;
+			SwitchLSFG_SetFlowScale(kFlows[idx]);
+		}
+		else if (item == FgItem::Performance && adjust && prepared)
+			SwitchLSFG_SetPerformanceMode(!cfg.performanceMode);
+#if defined(__SWITCH2__)
+		else if (item == FgItem::HighRefresh120Hz && adjust && prepared)
+			SwitchLSFG_SetHighRefresh120Hz(!cfg.highRefresh120Hz);
+#endif
+		else if (item == FgItem::MakoScaler && adjust && supportedApi)
+		{
+			mako.scalerEnabled = !mako.scalerEnabled;
+			SwitchLSFG_ConfigureMakoPost(mako);
+		}
+		else if (item == FgItem::MakoSharpness && adjust && supportedApi && mako.scalerEnabled)
+		{
+			const int nextVal = confirm
+				? ((static_cast<int>(mako.scalerSharpness) + 5) % 105)
+				: std::clamp(static_cast<int>(mako.scalerSharpness) + direction * 5, 0, 100);
+			mako.scalerSharpness = static_cast<uint32_t>(nextVal);
+			SwitchLSFG_ConfigureMakoPost(mako);
+		}
+		else if (item == FgItem::MakoSmaa && adjust && supportedApi)
+		{
+			mako.smaaEnabled = !mako.smaaEnabled;
+			SwitchLSFG_ConfigureMakoPost(mako);
+		}
+		else if (item == FgItem::Back && confirm)
+			SetPage(Page::Main);
 		return;
 	}
 	if (page == Page::Hotkeys)
@@ -845,6 +1122,10 @@ void SwitchOverlay_Render()
 		width = 570.0f;
 		height = 76.0f + MainItemCount * rowStep;
 		break;
+	case Page::FrameGeneration:
+		width = 620.0f;
+		height = 76.0f + static_cast<float>(BuildFrameGenItems(SwitchLSFG_GetConfig()).count) * rowStep;
+		break;
 	case Page::Hotkeys:
 		width = 650.0f;
 		height = 76.0f + static_cast<float>(kHotkeyCount + 2) * rowStep;
@@ -879,6 +1160,8 @@ void SwitchOverlay_Render()
 	{
 		if (page == Page::Main)
 			CenteredText("Cemu Quick Menu");
+		else if (page == Page::FrameGeneration)
+			CenteredText("Frame Generation");
 		else if (page == Page::Hotkeys)
 			CenteredText("Runtime Hotkeys");
 		else if (page == Page::Accessories)
@@ -894,6 +1177,8 @@ void SwitchOverlay_Render()
 		ImGui::Separator();
 		if (page == Page::Main)
 			RenderMainPage();
+		else if (page == Page::FrameGeneration)
+			RenderFrameGenerationPage();
 		else if (page == Page::Hotkeys)
 			RenderHotkeyPage();
 		else if (page == Page::Accessories)

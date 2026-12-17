@@ -719,6 +719,8 @@ private:
 	std::vector<HostMemoryWrite> m_hostMemoryWrites;
 	FenceCallbacks m_guestCompletions;
 	std::unique_ptr<VKRGuestBufferCache> m_guestBuffers;
+	std::unique_ptr<class VKMakoPost> m_makoPost;
+	bool m_switchGameFrame = false;
 	std::optional<uint64> m_guestReadbackFence;
 	// The last command buffer in which the GPU writes guest memory that draws may read (streamout)
 	std::optional<uint64> m_guestWriteFence;

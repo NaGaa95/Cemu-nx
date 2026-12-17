@@ -1,9 +1,11 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
 struct SwitchLSFGDekoConfig
 {
 	unsigned flowDenominator = 4;
 	bool performance = true;
+	bool useFp16 = false;
 };
 
 SwitchLSFGDekoConfig SwitchLSFGDeko_GetConfig();

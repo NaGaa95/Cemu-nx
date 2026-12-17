@@ -4,6 +4,7 @@
 #include "DKCommandBufferManager.h"
 #include "DKContext.h"
 #include "DKFrameGenerator.h"
+#include "DKMakoPost.h"
 #include "DKShader.h"
 #include "DKShaderThread.h"
 #include "DKStreamBuffer.h"
@@ -16,6 +17,8 @@
 #include "Cafe/HW/Latte/Renderer/FenceCallbacks.h"
 #include "Cafe/HW/Latte/LegacyShaderDecompiler/LatteDecompiler.h"
 #include "Cafe/HW/Latte/Core/FetchShader.h"
+#include "platform/switch/SwitchLSFGScheduler.h"
+#include <atomic>
 #include <map>
 #include <unordered_set>
 
@@ -125,16 +128,30 @@ struct Deko3DRenderer::State
 	std::unique_ptr<Deko3D::RendererShaderDK> copyVertex;
 	std::array<std::unique_ptr<Deko3D::RendererShaderDK>, 2> copyFragment;
 	std::map<std::array<uint32, 11>, std::unique_ptr<Deko3D::RendererShaderDK>> rectangleShaders;
+	struct PreparedShaderCacheEntry
+	{
+		bool valid = false;
+		std::string directory;
+		bool usedFp16 = false;
+	};
 	std::unique_ptr<Deko3D::FrameGenerator> frameGenerator;
-	std::future<std::string> framePreparation;
+	std::array<PreparedShaderCacheEntry, 4> frameShaderCache{};
+	std::string framePreparedDir;
+	bool framePreparedFp16 = false;
+	int framePreparedSlot = -1;
+	bool framePrepPerformance = true;
+	bool framePrepFp16 = false;
+	uint32 frameGenCapacity = 0;
+	uint32 frameGenFlowDenominator = 0;
+	bool frameGenPerformance = true;
+	bool frameGenFp16 = false;
+	bool frameGenFailed = false;
+	bool frameGeneratedLast = false;
+	std::future<Deko3D::FrameGeneration::PreparedShaders> framePreparation;
 	std::unique_ptr<Deko3D::ShaderThread> framePreparationThread;
-	bool framePreparationStarted = false;
-	bool frameRequested = false;
-	std::chrono::steady_clock::time_point lastSource{};
-	double sourceInterval = 0;
-	unsigned sourceSamples = 0;
-	unsigned slowSamples = 0;
-	int rateDecision = -1;
+	std::atomic_bool framePreparationCancel{false};
+	SwitchLSFGScheduler frameScheduler;
+	std::unique_ptr<Deko3D::DKMakoPost> makoPost;
 
 	DkCmdBuf Cmd();
 	void Invalidate();
@@ -180,7 +197,7 @@ struct Deko3DRenderer::State
 	void BindBlendStates(std::span<const DkBlendState> states);
 	// On the main swapchain, or on target
 	void PresentImage(const Deko3D::DKImage& image, Deko3D::DKSwapChain* target = nullptr);
-	void PollFrameGeneration();
-	bool GenerateFrame();
+	void PollFrameGeneration(bool allowDestroyGenerator = true);
+	uint32 GenerateFrame(bool hasNewFrame);
 	void TextureBarrier(Deko3D::LatteTextureDK& texture, bool write, DkBarrier barrier = DkBarrier_Primitives);
 };

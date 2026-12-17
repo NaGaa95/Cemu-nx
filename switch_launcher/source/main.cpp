@@ -354,6 +354,15 @@ static const Choice C_gamepadLayout[] = { {"TV only","off"}, {"PAD only","pad"},
 #if defined(__SWITCH2__)
 static const Choice C_gameShareScreen[] = { {"GamePad","false"}, {"TV","true"} };
 #endif
+static const Choice C_lsfgMode[] = { {"Adaptive","adaptive"}, {"Fixed","fixed"} };
+static const Choice C_lsfgMult[] = { {"2x","2"}, {"3x","3"}, {"4x","4"} };
+static const Choice C_lsfgTarget[] = {
+#if defined(__SWITCH2__)
+  {"Auto (Display)","0"}, {"50 FPS (PAL)","50"}, {"60 FPS","60"}, {"90 FPS","90"}, {"120 FPS","120"}
+#else
+  {"Auto (60 Hz)","0"}, {"50 FPS (PAL)","50"}, {"60 FPS","60"}
+#endif
+};
 static const Choice C_lsfgFlowScale[] = { {"Quarter resolution","0.25"}, {"Half resolution","0.5"},
                                            {"Full resolution","1"} };
 #if defined(__SWITCH2__)
@@ -422,13 +431,20 @@ static const Opt S_audio[] = {
   O_RANGE ("Audio latency",    "AudioDelay",  0, 23,  1, "2"),
 };
 static const Opt S_framegen[] = {
-  O_CHOICE("LSFG 2x", "Wrapper/LSFGEnabled", C_bool, "false"),
+  O_CHOICE("LSFG", "Wrapper/LSFGEnabled", C_bool, "false"),
+  O_STATUS("Lossless.dll"),
+  O_CHOICE("Mode", "Wrapper/LSFGMode", C_lsfgMode, "adaptive"),
+  O_CHOICE("Multiplier", "Wrapper/LSFGMultiplier", C_lsfgMult, "2"),
+  O_CHOICE("Adaptive target", "Wrapper/LSFGTargetFps", C_lsfgTarget, "0"),
   O_CHOICE("Flow resolution", "Wrapper/LSFGFlowScale", C_lsfgFlowScale, LSFG_DEFAULT_FLOW_SCALE),
   O_CHOICE("Performance mode", "Wrapper/LSFGPerformance", C_bool, "true"),
 #if defined(__SWITCH2__)
+  O_CHOICE("Half precision (FP16)", "Wrapper/LSFGFp16", C_bool, "false"),
   O_CHOICE("120 Hz Docked Mode", "Wrapper/LSFG120Hz", C_bool, "false"),
 #endif
-  O_STATUS("Lossless.dll"),
+  O_CHOICE("MAKO Scaler", "Wrapper/MakoScaler", C_bool, "false"),
+  O_RANGE ("MAKO Scaler sharpness", "Wrapper/MakoScalerSharpness", 0, 100, 5, "50"),
+  O_CHOICE("MAKO SMAA", "Wrapper/MakoSMAA", C_bool, "false"),
 };
 static const Opt S_overlay[] = {
   O_CHOICE("FPS counter",      "OverlayFPS",         C_bool,  "false"),
@@ -532,15 +548,29 @@ static const SettingHelpEntry SETTING_HELP[] = {
    "Controls Cemu's audio buffer target. Lower values reduce latency but can crackle when emulation is uneven; higher values are more stable but respond later."},
 
   {"Wrapper/LSFGEnabled", "Frame generation",
-   "Generates one intermediate display frame for each real frame to target a smoother 2x presentation. It does not increase emulation speed and may add artifacts or latency. Available with Vulkan and " DEKO3D_NAME "."},
+   "Prepares LSFG optical-flow frame generation (2x-4x Fixed or Adaptive) at launch so it can be toggled in the quick menu. It creates intermediate display frames without increasing emulation speed and may add artifacts or latency. Available with Vulkan and " DEKO3D_NAME "."},
+  {"Wrapper/LSFGMode", "Frame generation mode",
+   "Adaptive dynamically adjusts generated frames (including fractional cadence) to hit the display refresh rate or chosen target FPS. Fixed applies a constant 2x-4x multiplier with PAL 25/50 and NTSC 30/60 cadence handling."},
+  {"Wrapper/LSFGMultiplier", "Frame generation multiplier",
+   "Total output multiplier used in Fixed mode (2x, 3x, or 4x). Higher multipliers generate more intermediate frames and require more GPU time and memory."},
+  {"Wrapper/LSFGTargetFps", "Adaptive target",
+   "Target output frame rate used in Adaptive mode. Auto follows the active display refresh rate (60 Hz on Switch, 60/120 Hz on Switch 2)."},
   {"Wrapper/LSFGFlowScale", "Frame generation quality",
    "Sets the resolution used for optical-flow analysis. Quarter resolution uses the least GPU time and memory and suits the Switch; Half resolution keeps more motion detail and is the Switch 2 default; Full resolution keeps the most and costs the most."},
   {"Wrapper/LSFGPerformance", "Frame generation performance",
    "Uses LSFG's lighter performance-oriented processing path. Disable it only when you prefer image quality and have enough GPU headroom."},
 #if defined(__SWITCH2__)
+  {"Wrapper/LSFGFp16", "Frame generation precision",
+   "Enables half-precision (FP16) optical-flow execution on Switch 2 to reduce GPU bandwidth and memory overhead. Applied at game launch (falls back to FP32 automatically if unsupported)."},
   {"Wrapper/LSFG120Hz", "Frame generation",
-   "Docked, switches the output to 120 Hz (1440p or 1080p, the TV's 120 Hz mode) so that frame generation doubles 50/60 FPS games to 120. It is used only while the game runs at 50/60 FPS. Off, the output stays at the TV's resolution (up to 4K at 60 Hz) and frame generation doubles 30 FPS games only. Handheld always runs at 120 Hz."},
+   "Docked, switches the output to 120 Hz (1440p or 1080p, the TV's 120 Hz mode) so that frame generation can lift 50/60 FPS games toward 120. It is used only while the game runs at 50/60 FPS. Off, the output stays at the TV's resolution (up to 4K at 60 Hz). Handheld always runs at 120 Hz."},
 #endif
+  {"Wrapper/MakoScaler", "Spatial upscaler",
+   "Enables the open-source MAKO spatial scaler (9-tap sharpened cubic reconstruction with anti-ringing and local sharpening) when upscaling to the display. Works independently of Lossless.dll on Vulkan and " DEKO3D_NAME "."},
+  {"Wrapper/MakoScalerSharpness", "Spatial upscaler",
+   "Controls the local unsharp-mask intensity applied by the MAKO spatial scaler (0% disables sharpening; default 50%)."},
+  {"Wrapper/MakoSMAA", "Post-process anti-aliasing",
+   "Enables open-source SMAA 1x (HIGH) morphological anti-aliasing before scaling. Works independently of Lossless.dll on Vulkan and " DEKO3D_NAME "."},
 
   {"OverlayFPS", "Performance display",
    "Shows Cemu's frame-rate counter during gameplay."},
@@ -4368,7 +4398,7 @@ static bool isSwitchOption(const Opt &option) {
 
 static std::string rangeText(const Opt &option,int value) {
   if(!strcmp(option.key,"AudioDelay")) return std::to_string(value*12)+" ms";
-  if(!strcmp(option.key,"in_deadzone")) return std::to_string(value)+"%";
+  if(!strcmp(option.key,"in_deadzone")||!strcmp(option.key,"Wrapper/MakoScalerSharpness")) return std::to_string(value)+"%";
   return std::to_string(value);
 }
 
@@ -4433,16 +4463,29 @@ static bool resetOption(const Opt &option) {
   return true;
 }
 
+static bool optVisible(int screen,const Opt &option) {
+  if(screen!=SCR_FRAMEGEN||!option.key) return true;
+  const bool isFixed=!strcmp(iniGet("Wrapper/LSFGMode","adaptive"),"fixed");
+  if(!strcmp(option.key,"Wrapper/LSFGMultiplier")) return isFixed;
+  if(!strcmp(option.key,"Wrapper/LSFGTargetFps")) return !isFixed;
+  return true;
+}
+
 static bool optionEnabled(int screen,const Opt &option) {
   if(option.type==OT_STATUS) return true;
   const bool nativeVulkan=!strcmp(iniGet("Wrapper/Renderer",LAUNCHER_DEFAULT_RENDERER),"vk");
   const bool nativeDeko=!strcmp(iniGet("Wrapper/Renderer",LAUNCHER_DEFAULT_RENDERER),"deko3d");
   if(!nativeVulkan && !nativeDeko && screen==SCR_FRAMEGEN) return false;
   if(!nativeVulkan && option.key && !strcmp(option.key,"vkAccurateBarriers")) return false;
-  if(screen==SCR_FRAMEGEN&&option.key&&
-     (!strcmp(option.key,"Wrapper/LSFGFlowScale")||!strcmp(option.key,"Wrapper/LSFGPerformance")||
-      !strcmp(option.key,"Wrapper/LSFG120Hz")))
-    return !strcmp(iniGet("Wrapper/LSFGEnabled","false"),"true")&&lsfgDllInstalled();
+  if(screen==SCR_FRAMEGEN&&option.key){
+    if(!strcmp(option.key,"Wrapper/LSFGMode")||!strcmp(option.key,"Wrapper/LSFGMultiplier")||
+       !strcmp(option.key,"Wrapper/LSFGTargetFps")||!strcmp(option.key,"Wrapper/LSFGFlowScale")||
+       !strcmp(option.key,"Wrapper/LSFGPerformance")||!strcmp(option.key,"Wrapper/LSFGFp16")||
+       !strcmp(option.key,"Wrapper/LSFG120Hz"))
+      return !strcmp(iniGet("Wrapper/LSFGEnabled","false"),"true")&&lsfgDllInstalled();
+    if(!strcmp(option.key,"Wrapper/MakoScalerSharpness"))
+      return !strcmp(iniGet("Wrapper/MakoScaler","false"),"true");
+  }
   return true;
 }
 
@@ -4503,7 +4546,7 @@ static const char *settingsScreenDescription(int screen) {
   switch(screen){
     case SCR_CPU: return "Controls Cemu's CPU execution mode, emulated timer rate, and hardware video decoding. Compatibility overrides should normally be applied per game.";
     case SCR_GRAPHICS: return "Controls presentation, shader compilation, image scaling, and how the Wii U TV and GamePad screens are arranged.";
-    case SCR_FRAMEGEN: return "Configures LSFG 2x frame generation for Vulkan and " DEKO3D_NAME ". It creates intermediate display frames but does not make Wii U emulation run faster.";
+    case SCR_FRAMEGEN: return "Configures LSFG frame generation (Adaptive / Fixed 2x-4x) and independent open-source MAKO post-processing (Spatial Scaler and SMAA) for Vulkan and " DEKO3D_NAME ".";
     case SCR_AUDIO: return "Controls the Wii U TV and GamePad audio streams, their volume, and the balance between output latency and stability.";
     case SCR_OVERLAY: return "Controls Cemu's in-game FPS and shader-compilation status displays and where the performance overlay appears.";
     case SCR_INPUT: return "Selects the emulated Wii U controller, local player count, rumble, stick dead zone, press-to-bind controller mappings, and Cemu's virtual USB portals for Skylanders, Disney Infinity, and LEGO Dimensions.";
@@ -4819,12 +4862,29 @@ static void runSettings(int scr, const char *ctx) {
     else groups={{0,""},{1,""}};
   }
   int &sel=s_setSel[perGame][scr];
-  if(sel<0||sel>=S.n) sel=0;
+  std::vector<int> visible;
+  const auto rebuildVisible=[&]{
+    const char *prevKey=(sel>=0&&sel<(int)visible.size())?S.opts[visible[sel]].key:nullptr;
+    visible.clear();
+    for(int i=0;i<S.n;++i)
+      if(optVisible(scr,S.opts[i])) visible.push_back(i);
+    if(visible.empty()){ sel=0; return; }
+    if(prevKey){
+      for(int i=0;i<(int)visible.size();++i)
+        if(S.opts[visible[i]].key&&!strcmp(S.opts[visible[i]].key,prevKey)){ sel=i; return; }
+    }
+    if(sel<0) sel=0;
+    if(sel>=(int)visible.size()) sel=(int)visible.size()-1;
+  };
+  rebuildVisible();
   const SettingsPage open;
   ui::List list;
-  const auto row=[&](int index){ return optionRow(S.opts[index],optionEnabled(scr,S.opts[index])); };
+  const auto row=[&](int index){
+    const Opt &o=S.opts[visible[index]];
+    return optionRow(o,optionEnabled(scr,o));
+  };
   const PageScope page([&]{
-    list.Layout(drawPageFrame(tr(S.title)),S.n,groups,true);
+    list.Layout(drawPageFrame(tr(S.title)),(int)visible.size(),groups,true);
     drawRows(list,sel,row);
   });
   const auto checkFrameGeneration=[&](const Opt &option){
@@ -4842,21 +4902,25 @@ static void runSettings(int scr, const char *ctx) {
     SDL_Event e;
     navRepeat();
     while(pollUiEvent(e)){
-      const RowInput input=rowInput(e,list,S.n,sel,row);
+      const RowInput input=rowInput(e,list,(int)visible.size(),sel,row);
       if(input.kind==RowInput::Back) return;
-      const Opt &o=S.opts[sel];
-      if(input.kind==RowInput::Step) optAdjust(o,input.value);
+      if(visible.empty()||sel<0||sel>=(int)visible.size()) continue;
+      const Opt o=S.opts[visible[sel]];
+      if(input.kind==RowInput::Step){ optAdjust(o,input.value); checkFrameGeneration(o); rebuildVisible(); }
       else if(input.kind==RowInput::Choose){
         if(o.type==OT_ACTION){ runInputMappingScreen(); if(railLeaving()) return; }
-        else { optActivate(o,list.RowRect(sel)); checkFrameGeneration(o); }
+        else { optActivate(o,list.RowRect(sel)); checkFrameGeneration(o); rebuildVisible(); }
       }
       else if(input.kind==RowInput::Button&&input.value==BTN_X)
         showOptionHelp(uiText(S.title),o,uiText(ctx&&*ctx?"Per-game setting":"Global setting"));
-      else if(input.kind==RowInput::Button&&input.value==BTN_Y&&resetOption(o))
+      else if(input.kind==RowInput::Button&&input.value==BTN_Y&&resetOption(o)){
+        rebuildVisible();
         toastStatic("Setting reset to default");
+      }
     }
     g_page();
-    drawPageHints(optionHints(S.opts[sel],optionEnabled(scr,S.opts[sel])));
+    if(!visible.empty()&&sel>=0&&sel<(int)visible.size())
+      drawPageHints(optionHints(S.opts[visible[sel]],optionEnabled(scr,S.opts[visible[sel]])));
     drawFadeIn();
     SDL_RenderPresent(g_ren);
     waitForNextUiFrame();
@@ -7801,10 +7865,17 @@ static bool writeLaunchHandoff(const std::vector<CemuKV> &settings,const std::st
      !appendHandoffValue(handoff,"renderer",renderer) ||
      !appendHandoffValue(handoff,"gamepad_layout",cemuKVGet(settings,"GamePadLayout","off")) ||
      !appendHandoffValue(handoff,"lsfg_enabled",lsfgPrepared?"true":"false") ||
+     !appendHandoffValue(handoff,"lsfg_mode",cemuKVGet(settings,"Wrapper/LSFGMode","adaptive")) ||
+     !appendHandoffValue(handoff,"lsfg_multiplier",cemuKVGet(settings,"Wrapper/LSFGMultiplier","2")) ||
+     !appendHandoffValue(handoff,"lsfg_target_fps",cemuKVGet(settings,"Wrapper/LSFGTargetFps","0")) ||
      !appendHandoffValue(handoff,"lsfg_flow_scale",cemuKVGet(settings,"Wrapper/LSFGFlowScale",LSFG_DEFAULT_FLOW_SCALE)) ||
      !appendHandoffValue(handoff,"lsfg_performance",cemuKVGet(settings,"Wrapper/LSFGPerformance","true")) ||
+     !appendHandoffValue(handoff,"mako_scaler",cemuKVGet(settings,"Wrapper/MakoScaler","false")) ||
+     !appendHandoffValue(handoff,"mako_scaler_sharpness",cemuKVGet(settings,"Wrapper/MakoScalerSharpness","50")) ||
+     !appendHandoffValue(handoff,"mako_smaa",cemuKVGet(settings,"Wrapper/MakoSMAA","false")) ||
 #if defined(__SWITCH2__)
      !appendHandoffValue(handoff,"keep_cpu_boost",cemuKVGet(settings,CPU_BOOST_KEY,"false")) ||
+     !appendHandoffValue(handoff,"lsfg_fp16",cemuKVGet(settings,"Wrapper/LSFGFp16","false")) ||
      !appendHandoffValue(handoff,"lsfg_120hz",cemuKVGet(settings,"Wrapper/LSFG120Hz","false")) ||
      !appendHandoffValue(handoff,"gameshare",g_gameShareRequested?"1":"0") ||
      !appendHandoffValue(handoff,"gameshare_swap",cemuKVGet(settings,"Wrapper/GameShareSwap","false")) ||
