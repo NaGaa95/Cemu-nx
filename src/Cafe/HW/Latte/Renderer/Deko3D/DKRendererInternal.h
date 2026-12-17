@@ -57,6 +57,8 @@ struct Deko3DRenderer::State
 	class Query;
 	std::unique_ptr<Deko3D::DKSwapChain> swapchain;
 	std::unique_ptr<Deko3D::DKImage> display;
+	const Deko3D::DKImage* activeDisplay = nullptr;
+	const Deko3D::DKImage& ActiveDisplay() const { return activeDisplay ? *activeDisplay : *display; }
 	// GameShare's guest screen: a swapchain on the guest's window and the image its view is composed in
 	std::unique_ptr<Deko3D::DKSwapChain> guestSwapchain;
 	std::unique_ptr<Deko3D::DKImage> guestDisplay;

@@ -28,6 +28,7 @@ namespace Deko3D
 	{
 	  public:
 		virtual ~FrameGenerator() = default;
+		virtual const DKImage* GetInputTarget(u32 width, u32 height) = 0;
 		virtual bool Generate(const DKImage* frame, const FrameRect& rect) = 0;
 		virtual const DKImage* GetGeneratedFrame(u32 index) const = 0;
 		virtual u32 GetGeneratedFrameCount() const = 0;

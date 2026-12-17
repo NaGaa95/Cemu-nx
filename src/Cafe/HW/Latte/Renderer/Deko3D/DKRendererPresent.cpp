@@ -17,7 +17,7 @@ using namespace Deko3D;
 
 void Deko3DRenderer::State::BindDisplay(bool guest)
 {
-	auto view = (guest ? guestDisplay : display)->MakeView();
+	auto view = (guest ? *guestDisplay : ActiveDisplay()).MakeView();
 	const DkImageView* target = &view;
 	dkCmdBufBindRenderTargets(Cmd(), &target, 1, nullptr);
 	Invalidate();
@@ -80,8 +80,12 @@ bool Deko3DRenderer::BeginFrame(bool mainWindow)
 		return false;
 	if (!m_state->compositeStarted)
 	{
+		m_state->activeDisplay = (m_state->frameGenerator && SwitchLSFG_IsEnabled())
+									 ? m_state->frameGenerator->GetInputTarget(m_state->display->Width(), m_state->display->Height())
+									 : nullptr;
 		m_state->BindDisplay();
-		const DkScissor scissor{0, 0, m_state->display->Width(), m_state->display->Height()};
+		const auto& target = m_state->ActiveDisplay();
+		const DkScissor scissor{0, 0, target.Width(), target.Height()};
 		dkCmdBufSetScissors(m_state->Cmd(), 0, &scissor, 1);
 		const float black[4]{};
 		dkCmdBufClearColor(m_state->Cmd(), 0, DkColorMask_RGBA, black);
@@ -95,7 +99,7 @@ void Deko3DRenderer::ClearColorbuffer(bool padView)
 	if (!BeginFrame(!padView))
 		return;
 	const bool guest = padView && m_state->guestSwapchain;
-	const auto& target = guest ? *m_state->guestDisplay : *m_state->display;
+	const auto& target = guest ? *m_state->guestDisplay : m_state->ActiveDisplay();
 	m_state->BindDisplay(guest);
 	int x = 0, y = 0, width = target.Width(), height = target.Height();
 	if (!guest)
@@ -120,7 +124,7 @@ void Deko3DRenderer::DrawBackbufferQuad(LatteTextureView* source, RendererOutput
 	auto* texture = static_cast<LatteTextureViewDK*>(source);
 	auto& state = *m_state;
 	const bool guest = padView && state.guestSwapchain;
-	const auto& target = guest ? *state.guestDisplay : *state.display;
+	const auto& target = guest ? *state.guestDisplay : state.ActiveDisplay();
 	state.TextureBarrier(*texture->Texture(), false);
 	if (!guest && SwitchPlatform_IsGamePadCompositeActive())
 		SwitchPlatform_GetGamePadImageRect(padView, target.Width(), target.Height(),
@@ -206,6 +210,7 @@ void Deko3DRenderer::State::PollFrameGeneration()
 		framePreparation = {};
 		SwitchLSFGDeko_SetPreparing(false);
 		SwitchLSFGDeko_SetAvailable(false);
+		activeDisplay = nullptr;
 		frameGenerator.reset();
 		cemuLog_log(LogType::Force, "Deko3D frame generation: {}", error.what());
 	}
@@ -275,13 +280,14 @@ bool Deko3DRenderer::State::GenerateFrame()
 	SwitchLSFGDeko_SetHighRate(false);
 	if (rateDecision < 0)
 		return false;
-	Barrier(DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_Shader);
 	try
 	{
-		return frameGenerator->Generate(display.get(), {0, 0, static_cast<int>(display->Width()), static_cast<int>(display->Height())});
+		const auto& source = ActiveDisplay();
+		return frameGenerator->Generate(&source, {0, 0, static_cast<int>(source.Width()), static_cast<int>(source.Height())});
 	} catch (const std::exception& error)
 	{
 		SwitchLSFGDeko_SetAvailable(false);
+		activeDisplay = nullptr;
 		frameGenerator.reset();
 		InvalidateCachedState();
 		cemuLog_log(LogType::Force, "Deko3D frame generation: {}", error.what());
@@ -354,6 +360,7 @@ void Deko3DRenderer::State::FollowWindowSize()
 		throw std::bad_alloc();
 	if (frameGenerator)
 		frameGenerator->Reset();
+	activeDisplay = nullptr;
 	lastSource = {};
 	sourceSamples = 0;
 	rateDecision = -1;
@@ -389,7 +396,8 @@ void Deko3DRenderer::SwapBuffers(bool tv, bool drc)
 	if (generated)
 		for (u32 i = 0; i < state.frameGenerator->GetGeneratedFrameCount(); ++i)
 			state.PresentImage(*state.frameGenerator->GetGeneratedFrame(i));
-	state.PresentImage(*state.display);
+	state.PresentImage(state.ActiveDisplay());
+	state.activeDisplay = nullptr;
 	state.compositeStarted = false;
 	state.gameFrame = false;
 #if defined(__SWITCH2__)

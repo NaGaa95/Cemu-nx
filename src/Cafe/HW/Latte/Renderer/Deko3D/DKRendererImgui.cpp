@@ -90,7 +90,7 @@ void main() { outputColor=passColor*texture(source,passUV); }
 	io.BackendFlags |= ImGuiBackendFlags_RendererHasVtxOffset;
 	ImGui_UpdateWindowInformation(mainWindow);
 	const bool guest = !mainWindow && state.guestSwapchain;
-	const auto& target = guest ? *state.guestDisplay : *state.display;
+	const auto& target = guest ? *state.guestDisplay : state.ActiveDisplay();
 	int x = 0, y = 0, width = target.Width(), height = target.Height();
 	if (!mainWindow && !guest)
 		SwitchPlatform_GetGamePadViewRegion(true, target.Width(), target.Height(), x, y, width, height);
@@ -145,7 +145,7 @@ void Deko3DRenderer::ImguiEnd()
 							-1.0f - data->DisplayPos.x * (2.0f / data->DisplaySize.x), -1.0f - data->DisplayPos.y * (2.0f / data->DisplaySize.y)};
 	std::memcpy(static_cast<u8*>(allocation.cpu) + uniformOffset, transform, sizeof(transform));
 	const bool guest = state.imguiPad && state.guestSwapchain;
-	const auto& target = guest ? *state.guestDisplay : *state.display;
+	const auto& target = guest ? *state.guestDisplay : state.ActiveDisplay();
 	int x = 0, y = 0, width = target.Width(), height = target.Height();
 	if (state.imguiPad && !guest)
 		SwitchPlatform_GetGamePadViewRegion(true, target.Width(), target.Height(), x, y, width, height);
