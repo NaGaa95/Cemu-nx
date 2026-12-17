@@ -353,6 +353,7 @@ constexpr ChineseEntry CHINESE_ENTRIES[]={
  {"Overlay","覆盖层","覆蓋層"},
  {"Controller / Input","手柄 / 输入","手把 / 輸入"},
  {"Controller / Input / Accessories","手柄 / 输入 / 配件","手把 / 輸入 / 配件"},
+ {"Controller / System / Accessories","手柄 / 系统 / 配件","手把 / 系統 / 配件"},
  {"CPU mode","CPU 模式","CPU 模式"},
  {"CPU timer speed","CPU 定时器速度","CPU 計時器速度"},
  {"Hardware video decoding","硬件视频解码","硬體視訊解碼"},

@@ -465,6 +465,7 @@ constexpr Entry ENTRIES[]={
  {"Overlay","Surimpression","Overlay","Superposición","Sovrimpressione","Sobreposição"},
  {"Controller / Input","Manette / Entrées","Controller / Eingabe","Mando / Entrada","Controller / Input","Comando / Entrada"},
  {"Controller / Input / Accessories","Manette / Entrées / Accessoires","Controller / Eingabe / Zubehör","Mando / Entrada / Accesorios","Controller / Input / Accessori","Comando / Entrada / Acessórios"},
+ {"Controller / System / Accessories","Manette / Système / Accessoires","Controller / System / Zubehör","Mando / Sistema / Accesorios","Controller / Sistema / Accessori","Comando / Sistema / Acessórios"},
  {"CPU mode","Mode CPU","CPU-Modus","Modo de CPU","Modalità CPU","Modo de CPU"},
  {"CPU timer speed","Vitesse du minuteur CPU","CPU-Timer-Geschwindigkeit","Velocidad del temporizador CPU","Velocità timer CPU","Velocidade do temporizador CPU"},
  {"Hardware video decoding","Décodage vidéo matériel","Hardware-Videodekodierung","Decodificación de vídeo por hardware","Decodifica video hardware","Descodificação de vídeo por hardware"},

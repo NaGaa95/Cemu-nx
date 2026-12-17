@@ -358,9 +358,9 @@ static const Choice C_lsfgMode[] = { {"Adaptive","adaptive"}, {"Fixed","fixed"} 
 static const Choice C_lsfgMult[] = { {"2x","2"}, {"3x","3"}, {"4x","4"} };
 static const Choice C_lsfgTarget[] = {
 #if defined(__SWITCH2__)
-  {"Auto (Display)","0"}, {"50 FPS (PAL)","50"}, {"60 FPS","60"}, {"90 FPS","90"}, {"120 FPS","120"}
+  {"Auto","0"}, {"60 FPS","60"}, {"90 FPS","90"}, {"120 FPS","120"}
 #else
-  {"Auto (60 Hz)","0"}, {"50 FPS (PAL)","50"}, {"60 FPS","60"}
+  {"Auto","0"}, {"60 FPS","60"}
 #endif
 };
 static const Choice C_lsfgFlowScale[] = { {"Quarter resolution","0.25"}, {"Half resolution","0.5"},
@@ -394,7 +394,7 @@ static const Choice C_uiLanguage[] = { {"System","system"}, {"English","en"}, {"
                                        {"Português","pt"}, {"简体中文","zh-CN"},
                                        {"繁體中文","zh-TW"} };
 
-enum { SCR_CPU, SCR_GRAPHICS, SCR_FRAMEGEN, SCR_AUDIO, SCR_OVERLAY, SCR_INPUT, SCR_COUNT };
+enum { SCR_CPU, SCR_GRAPHICS, SCR_FRAMEGEN, SCR_AUDIO, SCR_INPUT, SCR_COUNT };
 
 #ifdef __SWITCH2__
 static constexpr char CPU_BOOST_KEY[]="Wrapper/KeepCpuBoost";
@@ -422,6 +422,9 @@ static const Opt S_graphics[] = {
 #if defined(__SWITCH2__)
   O_CHOICE("GameShare screen",      "Wrapper/GameShareSwap", C_gameShareScreen, "false"),
 #endif
+  O_CHOICE("FPS counter",           "OverlayFPS",         C_bool,  "false"),
+  O_CHOICE("Overlay position",      "OverlayPosition",    C_ovpos, "1"),
+  O_CHOICE("Shader-compile notice", "NotifShaderCompile", C_bool,  "true"),
 };
 static const Opt S_audio[] = {
   O_CHOICE("Audio backend",    "Wrapper/AudioBackend", C_audioBackend, "audren"),
@@ -446,13 +449,8 @@ static const Opt S_framegen[] = {
   O_RANGE ("MAKO Scaler sharpness", "Wrapper/MakoScalerSharpness", 0, 100, 5, "50"),
   O_CHOICE("MAKO SMAA", "Wrapper/MakoSMAA", C_bool, "false"),
 };
-static const Opt S_overlay[] = {
-  O_CHOICE("FPS counter",      "OverlayFPS",         C_bool,  "false"),
-  O_CHOICE("Overlay position", "OverlayPosition",    C_ovpos, "1"),
-  O_CHOICE("Shader-compile notice","NotifShaderCompile",C_bool,"true"),
-};
-static const Opt O_console_language = O_CHOICE("Console language", "console_language", C_lang, "-1");
 static const Opt S_input[] = {
+  O_CHOICE("Console language", "console_language", C_lang, "-1"),
   O_CHOICE("Controller type",  "in_type",   C_ctype, "GamePad"),
   O_CHOICE("Additional controllers", "in_secondary_type", C_secondaryCtype, "Pro"),
   O_CHOICE("Active players",   "in_players", C_players, "1"),
@@ -488,8 +486,7 @@ static const Screen g_screens[SCR_COUNT] = {
   { "Graphics",          S_graphics, (int)(sizeof(S_graphics)/sizeof(Opt)) },
   { "Frame Generation",  S_framegen, (int)(sizeof(S_framegen)/sizeof(Opt)) },
   { "Audio",             S_audio,    (int)(sizeof(S_audio)/sizeof(Opt)) },
-  { "Overlay",           S_overlay,  (int)(sizeof(S_overlay)/sizeof(Opt)) },
-  { "Controller / Input / Accessories", S_input, (int)(sizeof(S_input)/sizeof(Opt)) },
+  { "Controller / System / Accessories", S_input, (int)(sizeof(S_input)/sizeof(Opt)) },
 };
 
 struct SettingHelpEntry {
@@ -705,6 +702,7 @@ static std::vector<CemuKV> buildEffectiveSettings(const std::string &gameKey) {
     for (int i = 0; i < g_screens[s].n; i++) {
       const Opt &o = g_screens[s].opts[i];
       if (!o.key) continue;
+      if (strcmp(o.key,"console_language")==0) continue;
 #ifdef __SWITCH2__
       if (strcmp(o.key,CPU_BOOST_KEY)==0) {
         out.push_back({o.key,!strcmp(storeGet(g_global,o.key,o.def),"true")?"true":"false"});
@@ -4464,10 +4462,18 @@ static bool resetOption(const Opt &option) {
 }
 
 static bool optVisible(int screen,const Opt &option) {
+  if(option.key && !strcmp(option.key,"console_language") && g_active!=&g_global) return false;
   if(screen!=SCR_FRAMEGEN||!option.key) return true;
+  const bool lsfgOn=!strcmp(iniGet("Wrapper/LSFGEnabled","false"),"true");
   const bool isFixed=!strcmp(iniGet("Wrapper/LSFGMode","adaptive"),"fixed");
-  if(!strcmp(option.key,"Wrapper/LSFGMultiplier")) return isFixed;
-  if(!strcmp(option.key,"Wrapper/LSFGTargetFps")) return !isFixed;
+  const bool makoScalerOn=!strcmp(iniGet("Wrapper/MakoScaler","false"),"true");
+  if(!strcmp(option.key,"Wrapper/LSFGMode")||!strcmp(option.key,"Wrapper/LSFGFlowScale")||
+     !strcmp(option.key,"Wrapper/LSFGPerformance")||!strcmp(option.key,"Wrapper/LSFGFp16")||
+     !strcmp(option.key,"Wrapper/LSFG120Hz"))
+    return lsfgOn;
+  if(!strcmp(option.key,"Wrapper/LSFGMultiplier")) return lsfgOn && isFixed;
+  if(!strcmp(option.key,"Wrapper/LSFGTargetFps")) return lsfgOn && !isFixed;
+  if(!strcmp(option.key,"Wrapper/MakoScalerSharpness")) return makoScalerOn;
   return true;
 }
 
@@ -4545,11 +4551,10 @@ static void showOptionHelp(const StaticDialogText &section,const Opt &option,con
 static const char *settingsScreenDescription(int screen) {
   switch(screen){
     case SCR_CPU: return "Controls Cemu's CPU execution mode, emulated timer rate, and hardware video decoding. Compatibility overrides should normally be applied per game.";
-    case SCR_GRAPHICS: return "Controls presentation, shader compilation, image scaling, and how the Wii U TV and GamePad screens are arranged.";
+    case SCR_GRAPHICS: return "Controls presentation, shader compilation, image scaling, Wii U TV and GamePad layout, and Cemu's performance overlay.";
     case SCR_FRAMEGEN: return "Configures LSFG frame generation (Adaptive / Fixed 2x-4x) and independent open-source MAKO post-processing (Spatial Scaler and SMAA) for Vulkan and " DEKO3D_NAME ".";
     case SCR_AUDIO: return "Controls the Wii U TV and GamePad audio streams, their volume, and the balance between output latency and stability.";
-    case SCR_OVERLAY: return "Controls Cemu's in-game FPS and shader-compilation status displays and where the performance overlay appears.";
-    case SCR_INPUT: return "Selects the emulated Wii U controller, local player count, rumble, stick dead zone, press-to-bind controller mappings, and Cemu's virtual USB portals for Skylanders, Disney Infinity, and LEGO Dimensions.";
+    case SCR_INPUT: return "Selects the Wii U console language, emulated Wii U controller, local player count, rumble, stick dead zone, press-to-bind controller mappings, and Cemu's virtual USB portals for Skylanders, Disney Infinity, and LEGO Dimensions.";
     default: return "Opens this group of Cemu settings.";
   }
 }
@@ -4924,33 +4929,6 @@ static void runSettings(int scr, const char *ctx) {
     drawFadeIn();
     SDL_RenderPresent(g_ren);
     waitForNextUiFrame();
-  }
-}
-
-// The one setting that isn't on a page of options.
-static void consoleLanguageScreen() {
-  int sel=0;
-  const SettingsPage open;
-  ui::List list;
-  const auto row=[](int){ return optionRow(O_console_language); };
-  const PageScope page([&]{
-    list.Layout(drawPageFrame(uiText("Console language")),1,{},true);
-    drawRows(list,sel,row);
-  });
-  for(;;){
-    if(!beginUiFrame()||railLeaving()) return;
-    SDL_Event event; navRepeat();
-    while(pollUiEvent(event)){
-      const RowInput input=rowInput(event,list,1,sel,row);
-      if(input.kind==RowInput::Back) return;
-      if(input.kind==RowInput::Step) optAdjust(O_console_language,input.value);
-      else if(input.kind==RowInput::Choose) optActivate(O_console_language,list.RowRect(0));
-      else if(input.kind==RowInput::Button&&input.value==BTN_X) showOptionHelp("Settings",O_console_language,"Global setting");
-      else if(input.kind==RowInput::Button&&input.value==BTN_Y&&resetOption(O_console_language)) toastStatic("Setting reset to default");
-    }
-    g_page();
-    drawPageHints(optionHints(O_console_language));
-    drawFadeIn(); SDL_RenderPresent(g_ren); waitForNextUiFrame();
   }
 }
 
@@ -5641,7 +5619,7 @@ static void runSettingsRoot(const char *ctx) {
   const bool global=!(ctx&&*ctx);
   std::vector<Page> pages;
   const auto add=[&](int screen){
-    static const ui::Icon icons[SCR_COUNT]={ui::Icon::System,ui::Icon::Display,ui::Icon::Frames,ui::Icon::Sound,ui::Icon::Info,ui::Icon::Pad};
+    static const ui::Icon icons[SCR_COUNT]={ui::Icon::System,ui::Icon::Display,ui::Icon::Frames,ui::Icon::Sound,ui::Icon::Pad};
     pages.push_back({icons[screen],g_screens[screen].title,[=]{ runSettings(screen,ctx); },[=]{
       showHelpCard(uiText(global?"Settings":"Game settings"),uiText(g_screens[screen].title),"Settings category",
                    uiText(settingsScreenDescription(screen)),"",uiText(global?"Global settings":"Per-game overrides"));
@@ -5660,10 +5638,8 @@ static void runSettingsRoot(const char *ctx) {
       showHelpCard("Settings","Online & accounts","Wii U network services",
                    "Selects offline, Nintendo, Pretendo, or custom network services and imports the account files Cemu needs for online play.",
                    "","Settings category"); }});
-    for(int screen:{SCR_FRAMEGEN,SCR_CPU,SCR_GRAPHICS,SCR_AUDIO,SCR_OVERLAY,SCR_INPUT}) add(screen);
-    pages.push_back({ui::Icon::Home,"Console language",consoleLanguageScreen,[]{
-      showOptionHelp("Settings",O_console_language,"Global setting"); }});
-  } else for(int screen:{SCR_FRAMEGEN,SCR_CPU,SCR_GRAPHICS,SCR_AUDIO,SCR_OVERLAY,SCR_INPUT}) add(screen);
+    for(int screen:{SCR_FRAMEGEN,SCR_CPU,SCR_GRAPHICS,SCR_AUDIO,SCR_INPUT}) add(screen);
+  } else for(int screen:{SCR_FRAMEGEN,SCR_CPU,SCR_GRAPHICS,SCR_AUDIO,SCR_INPUT}) add(screen);
   static int savedSelection[2]={};
   int &saved=savedSelection[global?0:1];
   Rail rail;

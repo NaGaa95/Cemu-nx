@@ -89,7 +89,6 @@ constexpr int kPositionCount = 7;
 enum class FgItem : uint8_t
 {
 	LsfgEnabled,
-	LosslessDll,
 	Mode,
 	Multiplier,
 	TargetFps,
@@ -107,7 +106,7 @@ enum class FgItem : uint8_t
 
 struct FgItemList
 {
-	std::array<FgItem, 13> items{};
+	std::array<FgItem, 12> items{};
 	int count = 0;
 };
 
@@ -117,25 +116,29 @@ bool IsFrameGenApiSupported()
 	return api == kVulkan || api == kDeko3D;
 }
 
-FgItemList BuildFrameGenItems(const SwitchLSFGConfig& cfg)
+FgItemList BuildFrameGenItems(const SwitchLSFGConfig& cfg, const SwitchMakoPostConfig& mako)
 {
 	FgItemList list{};
 	auto push = [&](FgItem item) { list.items[list.count++] = item; };
+	const bool supportedApi = IsFrameGenApiSupported();
 	push(FgItem::LsfgEnabled);
-	push(FgItem::LosslessDll);
-	push(FgItem::Mode);
-	if (cfg.mode == SwitchLSFGMode::Fixed)
-		push(FgItem::Multiplier);
-	else
-		push(FgItem::TargetFps);
-	push(FgItem::FlowScale);
-	push(FgItem::Performance);
+	if (supportedApi && cfg.prepared)
+	{
+		push(FgItem::Mode);
+		if (cfg.mode == SwitchLSFGMode::Fixed)
+			push(FgItem::Multiplier);
+		else
+			push(FgItem::TargetFps);
+		push(FgItem::FlowScale);
+		push(FgItem::Performance);
 #if defined(__SWITCH2__)
-	push(FgItem::HighRefresh120Hz);
-	push(FgItem::Fp16);
+		push(FgItem::HighRefresh120Hz);
+		push(FgItem::Fp16);
 #endif
+	}
 	push(FgItem::MakoScaler);
-	push(FgItem::MakoSharpness);
+	if (mako.scalerEnabled)
+		push(FgItem::MakoSharpness);
 	push(FgItem::MakoSmaa);
 	push(FgItem::Back);
 	return list;
@@ -153,13 +156,7 @@ const char* FlowScaleName(float flowScale)
 std::string TargetFpsName(uint32_t targetFps)
 {
 	if (targetFps == 0u)
-	{
-#if defined(__SWITCH2__)
-		return "Auto (Display)";
-#else
-		return "Auto (60 Hz)";
-#endif
-	}
+		return "Auto";
 	return std::to_string(targetFps) + " FPS";
 }
 
@@ -171,19 +168,15 @@ std::string FrameGenerationSummary()
 	if (SwitchLSFGDeko_IsPreparing())
 		return "Preparing >";
 #endif
-	const SwitchLSFGConfig cfg = SwitchLSFG_GetConfig();
 	const SwitchMakoPostConfig mako = SwitchLSFG_GetMakoPostConfig();
+	const bool lsfgOn = SwitchLSFG_IsEnabled();
+	const bool makoOn = mako.scalerEnabled || mako.smaaEnabled;
 	std::string summary;
-	if (SwitchLSFG_IsEnabled())
-	{
-		if (SwitchLSFG_IsHighRatePassthrough())
-			summary = "Native rate";
-		else if (cfg.mode == SwitchLSFGMode::Fixed)
-			summary = "Fixed " + std::to_string(cfg.multiplier) + "x";
-		else
-			summary = "Adaptive";
-	}
-	else if (mako.scalerEnabled || mako.smaaEnabled)
+	if (lsfgOn && makoOn)
+		summary = "LSFG + MAKO";
+	else if (lsfgOn)
+		summary = SwitchLSFG_IsHighRatePassthrough() ? "Native rate" : "LSFG";
+	else if (makoOn)
 		summary = "MAKO";
 	else
 		summary = "Off";
@@ -644,14 +637,16 @@ void RenderFrameGenerationPage()
 		lsfgStatus = "Unsupported";
 	else if (preparing)
 		lsfgStatus = "Preparing";
+	else if (!SwitchLSFG_IsInstalled())
+		lsfgStatus = "Missing DLL";
 	else if (!prepared)
-		lsfgStatus = "Not prepared";
+		lsfgStatus = "Off (restart)";
 	else if (!lsfgAvailable)
 		lsfgStatus = "Unavailable";
 	else if (lsfgEnabled && SwitchLSFG_IsHighRatePassthrough())
 		lsfgStatus = "Native rate";
 
-	const FgItemList list = BuildFrameGenItems(cfg);
+	const FgItemList list = BuildFrameGenItems(cfg, mako);
 	for (int i = 0; i < list.count; ++i)
 	{
 		switch (list.items[i])
@@ -660,10 +655,6 @@ void RenderFrameGenerationPage()
 			OptionRow("LSFG", i, lsfgStatus,
 				(lsfgAvailable || preparing) ? std::optional{lsfgEnabled} : std::nullopt,
 				kMainRowHeight, lsfgAvailable || preparing);
-			break;
-		case FgItem::LosslessDll:
-			OptionRow("Lossless.dll", i, SwitchLSFG_IsInstalled() ? "Installed" : "Missing",
-				std::nullopt, kMainRowHeight, true);
 			break;
 		case FgItem::Mode:
 			OptionRow("Mode", i, cfg.mode == SwitchLSFGMode::Fixed ? "Fixed" : "Adaptive",
@@ -856,7 +847,7 @@ void SwitchOverlay_UpdateInput(std::uint64_t down, std::uint64_t held)
 	FgItemList fgItems{};
 	if (page == Page::FrameGeneration)
 	{
-		fgItems = BuildFrameGenItems(SwitchLSFG_GetConfig());
+		fgItems = BuildFrameGenItems(SwitchLSFG_GetConfig(), SwitchLSFG_GetMakoPostConfig());
 		itemCount = fgItems.count;
 	}
 	else if (page == Page::Hotkeys)
@@ -958,9 +949,9 @@ void SwitchOverlay_UpdateInput(std::uint64_t down, std::uint64_t held)
 		else if (item == FgItem::TargetFps && adjust && prepared)
 		{
 #if defined(__SWITCH2__)
-			static constexpr uint32_t kTargets[] = {0u, 50u, 60u, 90u, 120u};
+			static constexpr uint32_t kTargets[] = {0u, 60u, 90u, 120u};
 #else
-			static constexpr uint32_t kTargets[] = {0u, 50u, 60u};
+			static constexpr uint32_t kTargets[] = {0u, 60u};
 #endif
 			constexpr int kCount = static_cast<int>(std::size(kTargets));
 			int idx = 0;
@@ -1124,7 +1115,7 @@ void SwitchOverlay_Render()
 		break;
 	case Page::FrameGeneration:
 		width = 620.0f;
-		height = 76.0f + static_cast<float>(BuildFrameGenItems(SwitchLSFG_GetConfig()).count) * rowStep;
+		height = 76.0f + static_cast<float>(BuildFrameGenItems(SwitchLSFG_GetConfig(), SwitchLSFG_GetMakoPostConfig()).count) * rowStep;
 		break;
 	case Page::Hotkeys:
 		width = 650.0f;
