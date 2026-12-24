@@ -659,13 +659,14 @@ static SettingHelpInfo settingHelpFor(const Opt &option) {
     return {"Controller mapping",
             "Opens the press-to-bind screen for every Wii U controller input. Select a control, then press the Switch button or trigger that should activate it."};
   if(option.type==OT_STATUS && option.key && !strcmp(option.key,"cpu-cores"))
+#if defined(__SWITCH2__)
+    return {"Measured value","How many of the console's CPU cores this program is allowed to use. Games have six."};
+#else
     return {"Measured value",
             "How many of the console's four CPU cores this process is allowed to use. A HOME Menu shortcut grants all four; launching through the album applet grants three and leaves core 3 idle. Install the shortcut from the applet-mode installer to get the fourth core."};
-  if(option.type==OT_STATUS)
-    return {"Required component",
-            "Shows whether the Lossless Scaling frame-generation library is installed. LSFG cannot be enabled until Lossless.dll is copied to sdmc:/config/lsfg/."};
-  return {"Missing exact help",
-          "This launcher build is missing reviewed help for this setting."};
+#endif
+  return {"Required component",
+          "Shows whether the Lossless Scaling frame-generation library is installed. LSFG cannot be enabled until Lossless.dll is copied to sdmc:/config/lsfg/."};
 }
 
 static void detectSystemLanguage() {
@@ -3101,8 +3102,8 @@ static bool promptTextMode(const char *header, const char *initial, char *out, s
   if (R_FAILED(swkbdCreate(&kbd, 0))) return false;
   if(password) swkbdConfigMakePresetPassword(&kbd); else swkbdConfigMakePresetDefault(&kbd);
   if (header) swkbdConfigSetHeaderText(&kbd, header);
-  if (subText) swkbdConfigSetSubText(&kbd, subText);
-  if (guideText) swkbdConfigSetGuideText(&kbd, guideText);
+  if (subText) swkbdConfigSetSubText(&kbd, tr(subText));
+  if (guideText) swkbdConfigSetGuideText(&kbd, tr(guideText));
   if (initial && *initial) swkbdConfigSetInitialText(&kbd, initial);
   swkbdConfigSetStringLenMax(&kbd, (u32)(outSize - 1));
   // (a character takes up to three bytes, and swkbdShow ends the text behind a buffer it doesn't fit in)
@@ -4027,7 +4028,7 @@ static std::string runFileBrowser(const std::string &start,BrowserMode mode) {
               if(SwitchStorage::SafelyEjectUsb(stableId,&error)){
                 g_rescanAfterSettings=true;
                 toastStatic("USB drive can now be removed"); current.clear(); sel=0; rebuild=true;
-              } else modalMessageStatic("USB eject failed",{error});
+              } else modalMessageStatic("USB eject failed",{uiText(error.c_str())});
             }
           }
         } else if(input.kind==RowInput::Choose){
@@ -4801,15 +4802,15 @@ static void installFromPath(const std::string &picked) {
     char detail[80];
     snprintf(detail, sizeof(detail), "%016llx", (unsigned long long)pending[0].titleId);
     if (!confirmBoxStatic("Install this title?",
-                          {fileNameOf(pending[0].folder), std::string("Type: ") + titleIdKindName(pending[0].titleId),
-                           std::string("Title id: ") + detail, "", "It will be installed to mlc01."}))
+                          {fileNameOf(pending[0].folder), uiText("Type: ") + tr(titleIdKindName(pending[0].titleId)),
+                           uiText("Title id: ") + detail, "", "It will be installed to mlc01."}))
       return;
   } else {
     std::vector<std::string> lines{fileNameOf(picked)};
     for (size_t i = 0; i < pending.size(); ++i) {
       if (i == 6) { lines.push_back("..."); break; }
       char detail[160];
-      snprintf(detail, sizeof(detail), "%s  %016llx  %s", titleIdKindName(pending[i].titleId),
+      snprintf(detail, sizeof(detail), "%s  %016llx  %s", tr(titleIdKindName(pending[i].titleId)),
                (unsigned long long)pending[i].titleId, fileNameOf(pending[i].folder).c_str());
       lines.push_back(detail);
     }
@@ -6615,7 +6616,7 @@ static void clearShaderCaches(const Game &g) {
       failed++;
   if (failed) {
     modalMessageStatic("Cache cleanup failed", {
-      std::to_string(failed) + " cache file(s) could not be removed."
+      std::to_string(failed) + uiText(" cache file(s) could not be removed.")
     });
   } else {
     toastStatic("Shader caches cleared");
