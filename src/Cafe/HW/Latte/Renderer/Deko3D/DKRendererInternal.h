@@ -78,7 +78,6 @@ struct Deko3DRenderer::State
 	uint32 importedSize = 0;
 	bool bufferReadsDirty = true;
 	dk::UniqueMemBlock streamout;
-	dk::UniqueCmdBuf stateCapture;
 	Deko3D::StateCache stateCache;
 	std::shared_ptr<Deko3D::QueryPool> queries;
 	std::map<std::array<uint32, sizeof(DkSamplerDescriptor) / sizeof(uint32)>, uint32> samplerCache;

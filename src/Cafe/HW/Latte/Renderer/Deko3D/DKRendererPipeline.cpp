@@ -187,7 +187,6 @@ void Deko3DRenderer::State::BindShaders(bool bind)
 
 void Deko3DRenderer::State::BindVertexBuffers(std::span<const DkBufExtents> buffers)
 {
-	constexpr u32 wordsPerBuffer = 6;
 	if (buffers.size() > DK_MAX_VERTEX_BUFFERS)
 		throw std::invalid_argument("Too many Deko3D vertex buffers");
 	std::array<u64, DK_MAX_VERTEX_BUFFERS * 2> key{};
@@ -198,46 +197,16 @@ void Deko3DRenderer::State::BindVertexBuffers(std::span<const DkBufExtents> buff
 	}
 	if (!Changed(StateSlot::VertexBuffers, std::span<const u64>(key.data(), buffers.size() * 2)))
 		return;
-	if (!stateCapture)
-	{
-		stateCapture = dk::CmdBufMaker{g_dk_context->GetDevice()}.create();
-		if (!stateCapture)
-			throw std::bad_alloc();
-	}
-	std::array<u32, DK_MAX_VERTEX_BUFFERS * wordsPerBuffer + 1> commands;
-	dkCmdBufBeginCaptureCmds(stateCapture, commands.data(), commands.size());
-	dkCmdBufBindVtxBuffers(stateCapture, 0, buffers.data(), buffers.size());
-	const u32 count = dkCmdBufEndCaptureCmds(stateCapture);
-	if (count != buffers.size() * wordsPerBuffer)
-		throw std::runtime_error("Unexpected Deko3D vertex buffer command layout");
-	dkCmdBufReplayCmds(Cmd(), commands.data(), count);
+	dkCmdBufBindVtxBuffers(Cmd(), 0, buffers.data(), buffers.size());
 }
 
 void Deko3DRenderer::State::BindBlendStates(std::span<const DkBlendState> states)
 {
-	constexpr u32 wordsPerState = 7;
 	if (states.size() > DK_MAX_RENDER_TARGETS)
 		throw std::invalid_argument("Too many Deko3D blend targets");
 	if (!Changed(StateSlot::Blend, states))
 		return;
-	if (!stateCapture)
-	{
-		stateCapture = dk::CmdBufMaker{g_dk_context->GetDevice()}.create();
-		if (!stateCapture)
-			throw std::bad_alloc();
-	}
-	std::array<u32, DK_MAX_RENDER_TARGETS * wordsPerState + 1> commands;
-	dkCmdBufBeginCaptureCmds(stateCapture, commands.data(), commands.size());
-	dkCmdBufBindBlendStates(stateCapture, 0, states.data(), states.size());
-	const u32 count = dkCmdBufEndCaptureCmds(stateCapture);
-	if (count != states.size() * wordsPerState)
-		throw std::runtime_error("Unexpected Deko3D blend command layout");
-	for (u32 i = 0; i < states.size(); ++i)
-	{
-		const u32 factor = static_cast<u32>(states[i].dstAlphaBlendFactor);
-		commands[i * wordsPerState + 6] = (factor & 0x1f) | ((factor & 0x20) ? 0xc000 : 0);
-	}
-	dkCmdBufReplayCmds(Cmd(), commands.data(), count);
+	dkCmdBufBindBlendStates(Cmd(), 0, states.data(), states.size());
 }
 
 void Deko3DRenderer::State::BindPipeline()

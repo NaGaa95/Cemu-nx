@@ -3,6 +3,10 @@
 #include "Common/precompiled.h"
 #include <deko3d.hpp>
 
+#ifndef DK_HORIZON_SDK
+#error "devkitPro's deko3d lacks fixes that this renderer needs: install mesa-nx's deko3d SDK"
+#endif
+
 namespace Deko3D
 {
 	using u8 = uint8;

@@ -7,9 +7,22 @@
 #include "DKCommon.h"
 #include "Cafe/HW/Latte/Renderer/Deko3D/DKMemoryTracker.h"
 
+#include <cstdarg>
+
 extern "C"
 {
 	uint32_t __nx_nv_transfermem_size = 32 * 1024 * 1024;
+
+	// deko3d reports GPU errors and failed submissions here
+	void dk_release_note(const char* format, ...)
+	{
+		char message[512];
+		va_list args;
+		va_start(args, format);
+		std::vsnprintf(message, sizeof(message), format, args);
+		va_end(args);
+		cemuLog_log(LogType::Force, "{}", message);
+	}
 }
 
 namespace Deko3D

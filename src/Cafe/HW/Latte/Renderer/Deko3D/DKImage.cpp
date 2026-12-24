@@ -9,22 +9,10 @@ namespace Deko3D
 											 u32 flags, DkImageType type, u32 depth, u32 mipLevels)
 	{
 		auto result = std::make_unique<DKImage>();
-		const bool compressed = format >= DkImageFormat_RGB_BC1 && format <= DkImageFormat_RGBA_BC7_Unorm_sRGB;
-		const u32 rows = compressed ? (height + 3) / 4 : height;
-		const u32 gobs = (rows + rows / 2 + 7) / 8;
-		u32 tile = gobs >= 16 ? 4 : gobs >= 8 ? 3
-								: gobs >= 4	  ? 2
-								: gobs >= 2	  ? 1
-											  : 0;
-		while (tile && rows <= (8u << (tile - 1)))
-			--tile;
-		// The tile size above is a tile height. deko3d applies a custom tile size of a 3D image to its tile depth, where
-		// the layout shrinks it to the depth but a view of mip 0 does not: let deko3d pick 3D tile depths itself.
 		auto maker = dk::ImageLayoutMaker{g_dk_context->GetDevice()}
-			.setFlags(type == DkImageType_3D ? flags : flags | DkImageFlags_CustomTileSize)
+			.setFlags(flags)
 			.setType(type)
 			.setFormat(format)
-			.setTileSize(static_cast<DkTileSize>(tile))
 			.setDimensions(width, type == DkImageType_1DArray ? depth : height,
 						   type == DkImageType_CubemapArray ? depth / 6 : depth)
 			.setMipLevels(mipLevels);
@@ -45,7 +33,6 @@ namespace Deko3D
 			dk::ImageLayout copyLayout;
 			maker.setType(type == DkImageType_1D ? DkImageType_2D : DkImageType_2DArray)
 				.setDimensions(width, 1, depth)
-				.setTileSize(DkTileSize_OneGob)
 				.initialize(copyLayout);
 			result->m_copyImage = std::make_unique<dk::Image>();
 			result->m_copyImage->initialize(copyLayout, result->m_memory, 0);

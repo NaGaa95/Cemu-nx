@@ -22,7 +22,15 @@ cd "${ROOT}"
 
 bash "${ROOT}/dist/switch/deps/prepare_submodules.sh"
 
-if [[ "$CEMU_SWITCH_DEKO3D_RUNTIME" != ON ]]; then
+if [[ "$CEMU_SWITCH_DEKO3D_RUNTIME" == ON ]]; then
+	# mesa-nx's newest deko3d goes over devkitPro's
+	DEKO3D_SDK_ZIP="$(printf '%s\n' "${ROOT}"/../mesa-nx/dist/deko3d-*-switch-horizon-sdk.zip | sort -V | tail -n 1)"
+	if [[ -f "${DEKO3D_SDK_ZIP}" ]] &&
+		! bsdtar -xOf "${DEKO3D_SDK_ZIP}" opt/devkitpro/libnx/deko3d.sha256 | (cd "${DEVKITPRO}" && sha256sum --check --status 2>/dev/null); then
+		echo ">> Installing ${DEKO3D_SDK_ZIP##*/}"
+		bsdtar -xmf "${DEKO3D_SDK_ZIP}" -C "${DEVKITPRO}" --strip-components 2
+	fi
+else
 	# mesa-nx's newest SDK, unless SWITCH_MESA_SDK_ROOT names an extracted one
 	if [[ -z "${SWITCH_MESA_SDK_ROOT:-}" ]]; then
 		MESA_SDK_ZIP="${CEMU_SWITCH_MESA_SDK_ZIP:-$(printf '%s\n' "${ROOT}"/../mesa-nx/dist/mesa-*-switch-unified-horizon-sdk.zip | sort -V | tail -n 1)}"

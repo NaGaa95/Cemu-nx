@@ -14,6 +14,9 @@ The build localizes its archives into one link object shared by native Vulkan
 and Zink, while native NVC0 and Zink OpenGL are linked from the same SDK. The
 resulting core contains all three rendering backends.
 
+For the Deko3D core, the build installs the newest
+`deko3d-*-switch-horizon-sdk.zip` from there over devkitPro's deko3d.
+
 ## LSFG-VK
 
 LSFG support is built from `third_party/lsfg-vk`. Supply your own compatible
