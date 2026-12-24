@@ -4,7 +4,6 @@
 #include <cstdint>
 #include <string>
 #include <vector>
-#include <sys/stat.h>
 
 namespace SwitchStorage
 {
@@ -28,24 +27,7 @@ struct Location
 	std::string id;
 	std::string path;
 	std::string label;
-	std::string mountAlias;
 	std::string physicalId;
-	std::string serialNumber;
-	std::uint16_t vendorId{};
-	std::uint16_t productId{};
-	std::uint8_t lun{};
-	std::uint32_t partition{};
-	std::uint8_t filesystemType{};
-	std::uint64_t capacity{};
-};
-
-enum class SmbConnectionState
-{
-	Disconnected,
-	Connecting,
-	Connected,
-	Reconnecting,
-	Failed,
 };
 
 struct UsbSnapshot
@@ -62,16 +44,10 @@ void SetUsbStatusCallback(UsbStatusCallback callback, void* userData = nullptr);
 UsbSnapshot GetUsbSnapshot();
 std::string ResolveUsbPath(const std::string& id);
 bool SafelyEjectUsb(const std::string& id, std::string* error = nullptr);
-// Uses metadata delivered with the most recent SMB directory enumeration.
-// Returns false for local/USB paths or when the directory has not been listed.
-bool GetCachedSmbStat(const std::string& path, struct stat* output);
 bool MountSmb(const SmbShare& share, std::string* error = nullptr,
               const std::atomic_bool* cancel = nullptr);
 bool UnmountSmb(const std::string& id);
 bool IsSmbMounted(const std::string& id);
-SmbConnectionState GetSmbConnectionState(const std::string& id);
-bool ReconnectSmb(const std::string& id, std::string* error = nullptr,
-                  const std::atomic_bool* cancel = nullptr);
 
 std::string SmbRootPath(const std::string& id);
 std::string SmbBrowsePath(const SmbShare& share);

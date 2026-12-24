@@ -3658,7 +3658,10 @@ static bool editSmbShare(SwitchStorage::SmbShare &share,bool creating) {
   return saved;
 }
 
+static std::atomic_bool g_retryShares{true};   // until the user looks after the shares
+
 static void networkSharesScreen() {
+  g_retryShares=false;
   const SettingsPage open;
   int sel=0;
   auto shares=loadSmbSharesFromStore();
@@ -7821,26 +7824,53 @@ int main(int argc, char **argv){
   std::thread storageInitWorker;
   SwitchStorage::UsbSnapshot usbSnapshot,storageResolvedSnapshot;
   bool storageIntegrated=false,storageRefreshPending=false,storageMountPending=true;
-  bool storageFirstPass=true;
+  bool storageFirstPass=true,sharesTried=false;
   uint64_t sourceConfigVersion=0,storageRequestVersion=0,storageAppliedVersion=0;
   uint64_t usbGeneration=0;
   SwitchStorage::SetUsbStatusCallback(usbStatusWake,nullptr);
+  std::vector<SwitchStorage::SmbShare> missingShares;   // that could not be connected
+  std::thread shareRetryWorker;
+  std::mutex connectedRootsMutex;
+  std::vector<std::string> connectedRoots;
+  // The Wi-Fi or the server may still be waking up: these are tried again, for a minute.
+  auto retryMissingShares=[&](){
+    if(missingShares.empty()||shareRetryWorker.joinable()) return;
+    shareRetryWorker=std::thread([&,missing=missingShares]() mutable {
+      for(const int pause:{5,10,20,40}){
+        for(int wait=0;wait<pause*10&&!missing.empty()&&!storageInitCancel&&g_retryShares;++wait) svcSleepThread(100'000'000);
+        if(storageInitCancel||!g_retryShares) break;
+        missing.erase(std::remove_if(missing.begin(),missing.end(),[&](const SwitchStorage::SmbShare &share){
+          if(!SwitchStorage::MountSmb(share,nullptr,&storageInitCancel)) return false;
+          std::lock_guard<std::mutex> lock(connectedRootsMutex);
+          connectedRoots.push_back(SwitchStorage::SmbRootPath(share.id));
+          wakeUi();
+          return true;
+        }),missing.end());
+      }
+    });
+  };
   auto startStorageRefresh=[&](){
     auto records=loadSavedGameSourceRecords();
-    auto shares=storageMountPending?loadSmbSharesFromStore():std::vector<SwitchStorage::SmbShare>{};
+    // The drives first: a share that does not answer takes seconds.
+    sharesTried=storageMountPending&&!(storageFirstPass&&hasUsbSource);
+    auto shares=sharesTried?loadSmbSharesFromStore():std::vector<SwitchStorage::SmbShare>{};
     const bool initializeUsb=hasUsbSource;
     storageRequestVersion=sourceConfigVersion;
     storageRebound.clear();storageReboundPersist=false;
     storageInitDone=false;storageIntegrated=false;
-    storageRefreshPending=false;storageMountPending=false;
+    storageRefreshPending=false;
+    if(sharesTried) storageMountPending=false;
     g_libraryStoragePending=true;
     storageInitWorker=std::thread([&,records=std::move(records),shares=std::move(shares),initializeUsb]() mutable {
       if(initializeUsb&&!storageInitCancel.load())
         SwitchStorage::InitializeUsb();
-      for(const auto &share:shares){
-        if(storageInitCancel.load()) break;
-        if(share.autoMount){ std::string error; SwitchStorage::MountSmb(share,&error,&storageInitCancel); }
-      }
+      std::vector<std::thread> connections;
+      for(const auto &share:shares) if(share.autoMount)
+        connections.emplace_back([&]{ SwitchStorage::MountSmb(share,nullptr,&storageInitCancel); });
+      for(std::thread &connection:connections) connection.join();
+      missingShares.clear();
+      for(const auto &share:shares)
+        if(share.autoMount&&!SwitchStorage::IsSmbMounted(share.id)) missingShares.push_back(share);
       storageResolvedSnapshot=SwitchStorage::GetUsbSnapshot();
       if(!storageInitCancel.load())
         storageRebound=resolveGameSourceRecords(std::move(records),storageResolvedSnapshot.locations,
@@ -7961,6 +7991,12 @@ libraryLoop:
         for(int index=0;index<(int)g_visibleGames.size();index++)
           if(g_visibleGames[index]->key==selectedKey){ sel=index; break; }
     }
+    {
+      std::lock_guard<std::mutex> lock(connectedRootsMutex);
+      for(const std::string &root:connectedRoots) for(const std::string &source:gamePaths)
+        if(pathAtOrBelow(source,root)) pendingMountedSources.push_back(source);
+      connectedRoots.clear();
+    }
     if(!g_libraryScan&&!pendingMountedSources.empty()){
       startGameScan(std::move(pendingMountedSources),false);
       pendingMountedSources.clear();
@@ -7969,6 +8005,7 @@ libraryLoop:
     if(storageInitDone.load()&&!storageIntegrated){
       if(storageInitWorker.joinable()) storageInitWorker.join();
       storageIntegrated=true;
+      if(sharesTried) retryMissingShares();
       if(storageRequestVersion!=sourceConfigVersion||
          storageResolvedSnapshot.generation!=SwitchStorage::UsbStatusGeneration()){
         storageRefreshPending=true;
@@ -8012,13 +8049,13 @@ libraryLoop:
           const bool appeared=std::none_of(previousSources.begin(),previousSources.end(),
             [&](const std::string &previous){ return pathIdentity(previous)==identity; });
           const std::string id=usbStableIdForPath(source,nextSnapshot.locations);
-          if(!rescanMounted&&!appeared&&(id.empty()||!needsScan.count(id))) continue;
+          if(!rescanMounted&&!appeared&&(isUsbStoragePath(source)?id.empty()||!needsScan.count(id):!sharesTried)) continue;
           if(queuedSources.insert(identity).second) pendingMountedSources.push_back(source);
         }
         usbSnapshot=std::move(storageResolvedSnapshot);
         usbGeneration=usbSnapshot.generation;
         storageFirstPass=false;storageAppliedVersion=sourceConfigVersion;
-        storageRefreshPending=false;
+        storageRefreshPending=storageMountPending;
         sel=visibleIndexForKey(selected);top=0;
         if(forwarderPending) if(Game *game=findGameByKey(shortcutKey)){
           selectGame(*game);
@@ -8202,6 +8239,7 @@ libraryLoop:
   const bool interrupted=g_libraryScan||!storageIntegrated||storageRefreshPending||!pendingMountedSources.empty();
   storageInitCancel=true;
   if(storageInitWorker.joinable()) storageInitWorker.join();
+  if(shareRetryWorker.joinable()) shareRetryWorker.join();
   stopGameScan();
 
   g_active=&g_global;
