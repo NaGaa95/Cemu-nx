@@ -5,17 +5,14 @@ Install the final `cemu.nro` as `sdmc:/switch/cemu/cemu.nro`.
 
 ## Unified Mesa SDK
 
-Extract the complete Mesa 26.2.0 Switch unified SDK into
-`dependencies/switch_mesa_vulkan/`, then verify it with:
+The build takes the newest `mesa-*-switch-unified-horizon-sdk.zip` from
+`../mesa-nx/dist` and extracts it into `dependencies/`, which Git ignores.
+`CEMU_SWITCH_MESA_SDK_ZIP` names another zip, `SWITCH_MESA_SDK_ROOT` an SDK that
+is already extracted.
 
-```sh
-./dist/switch/deps/prepare_nvk.sh --check
-```
-
-The private driver payload is ignored by Git. The build localizes its archives
-into one link object shared by native Vulkan and Zink, while native NVC0 and
-Zink OpenGL are linked from the same SDK. The resulting core contains all three
-rendering backends.
+The build localizes its archives into one link object shared by native Vulkan
+and Zink, while native NVC0 and Zink OpenGL are linked from the same SDK. The
+resulting core contains all three rendering backends.
 
 ## LSFG-VK
 

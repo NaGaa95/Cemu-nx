@@ -34,8 +34,9 @@ if [[ "${1:-}" == "--check" ]]; then
 	exit 0
 fi
 
-DEFAULT_DIST="${ROOT}/../mesa-nx/dist"
-ZIP="${1:-${CEMU_SWITCH2_MESA_SDK_ZIP:-${DEFAULT_DIST}/mesa-26.3.1-switch2-horizon-sdk.zip}}"
+# mesa-nx's newest SDK
+DEFAULT_ZIP="$(printf '%s\n' "${ROOT}"/../mesa-nx/dist/mesa-*-switch2-horizon-sdk.zip | sort -V | tail -n 1)"
+ZIP="${1:-${CEMU_SWITCH2_MESA_SDK_ZIP:-${DEFAULT_ZIP}}}"
 OUT="${2:-${CEMU_SWITCH2_MESA_SDK_ROOT:-${ROOT}/dependencies/switch2_mesa_sdk}}"
 DEVKITPRO="${DEVKITPRO:-/opt/devkitpro}"
 BIN="${DEVKITPRO}/devkitA64/bin"
@@ -101,6 +102,8 @@ SDK_SOURCE="${WORK}/${SDK_ROOT}"
 PREPARED="${WORK}/prepared"
 mkdir -p "${PREPARED}"
 cp -a "${SDK_SOURCE}/." "${PREPARED}/"
+# (new file times, so that everything that includes a header is built again)
+find "${PREPARED}" -type f -exec touch {} +
 LIB="${PREPARED}/lib"
 
 for required in libmesa_egl.a libmesa_gl.a libmesa_glapi.a libmesa_vulkan.a libEGL.a libvulkan.a; do

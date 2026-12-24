@@ -23,28 +23,27 @@ cd "${ROOT}"
 bash "${ROOT}/dist/switch/deps/prepare_submodules.sh"
 
 if [[ "$CEMU_SWITCH_DEKO3D_RUNTIME" != ON ]]; then
-	# Use the newest complete Mesa SDK unless explicitly overridden.
+	# mesa-nx's newest SDK, unless SWITCH_MESA_SDK_ROOT names an extracted one
 	if [[ -z "${SWITCH_MESA_SDK_ROOT:-}" ]]; then
-		newest_mtime=0
-		for candidate in "${ROOT}"/dependencies/switch_mesa_sdk_*/opt/devkitpro/portlibs/switch; do
-			[[ -d "${candidate}" ]] || continue
-			[[ -f "${candidate}/share/mesa-switch/revision" ]] || continue
-			[[ -f "${candidate}/lib/libnvk.a" ]] || continue
-			candidate_mtime="$(stat -c %Y "${candidate}" 2>/dev/null || echo 0)"
-			if (( candidate_mtime >= newest_mtime )); then
-				newest_mtime="${candidate_mtime}"
-				SWITCH_MESA_SDK_ROOT="${candidate}"
-			fi
-		done
+		MESA_SDK_ZIP="${CEMU_SWITCH_MESA_SDK_ZIP:-$(printf '%s\n' "${ROOT}"/../mesa-nx/dist/mesa-*-switch-unified-horizon-sdk.zip | sort -V | tail -n 1)}"
+		MESA_SDK_ZIP="$(realpath -e "${MESA_SDK_ZIP}")"
+		MESA_VERSION="${MESA_SDK_ZIP##*/mesa-}"
+		MESA_SDK_DIR="${ROOT}/dependencies/switch_mesa_sdk_${MESA_VERSION%%-*}"
+		MESA_SDK_SHA256="$(sha256sum < "${MESA_SDK_ZIP}")"
+		if [[ "$(cat "${MESA_SDK_DIR}/.sha256" 2>/dev/null)" != "${MESA_SDK_SHA256}" ]]; then
+			rm -rf "${MESA_SDK_DIR}"
+			mkdir -p "${MESA_SDK_DIR}"
+			(cd "${MESA_SDK_DIR}" && cmake -E tar xf "${MESA_SDK_ZIP}" --touch)
+			echo "${MESA_SDK_SHA256}" > "${MESA_SDK_DIR}/.sha256"
+		fi
+		SWITCH_MESA_SDK_ROOT="${MESA_SDK_DIR}/opt/devkitpro/portlibs/switch"
 	fi
-	if [[ -z "${SWITCH_MESA_SDK_ROOT:-}" || ! -f "${SWITCH_MESA_SDK_ROOT}/lib/libnvk.a" ]]; then
-		echo "No Mesa SDK found. Extract one into dependencies/switch_mesa_sdk_<date>/," >&2
-		echo "or point SWITCH_MESA_SDK_ROOT at a portlibs/switch directory." >&2
+	if [[ ! -f "${SWITCH_MESA_SDK_ROOT}/lib/libvulkan.a" ]]; then
+		echo "No Mesa SDK in ${SWITCH_MESA_SDK_ROOT}" >&2
 		exit 2
 	fi
 	export SWITCH_MESA_SDK_ROOT
-	MESA_REVISION="$(tr -d '\r\n' < "${SWITCH_MESA_SDK_ROOT}/share/mesa-switch/revision" 2>/dev/null || true)"
-	echo ">> Mesa SDK: ${SWITCH_MESA_SDK_ROOT}${MESA_REVISION:+ (${MESA_REVISION})}"
+	echo ">> Mesa SDK: ${SWITCH_MESA_SDK_ROOT}"
 
 	# Rebuild when the Mesa SDK changes to avoid mixing driver objects.
 	CACHED_MESA_SDK_ROOT=""
