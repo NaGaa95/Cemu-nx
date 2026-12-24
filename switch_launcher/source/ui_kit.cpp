@@ -1,5 +1,7 @@
 #include "ui_kit.h"
 
+#include "ui_text.h"
+
 #include <SDL2/SDL_image.h>
 
 #include <algorithm>
@@ -70,7 +72,7 @@ struct Marquee {
   unsigned frame = 0;
 };
 
-Host g_host;
+SDL_Renderer *g_renderer = nullptr;
 float g_width = 1280, g_height = 720, g_scale = 1;
 bool g_animations = true, g_moving = false;
 unsigned g_frame = 0;
@@ -94,7 +96,7 @@ SDL_Texture *RoundTexture(float radius) {
         pixels[(y * size + x) * 4 + 3] = (Uint8)(255 * std::clamp(size * .5f - std::hypot(x - center, y - center), 0.f, 1.f));
       }
     }
-    g_round[index] = SDL_CreateTexture(g_host.renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, size, size);
+    g_round[index] = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, size, size);
     if (g_round[index]) {
       SDL_UpdateTexture(g_round[index], nullptr, pixels.data(), size * 4);
       SDL_SetTextureBlendMode(g_round[index], SDL_BLENDMODE_BLEND);
@@ -141,7 +143,7 @@ const std::string &Shortened(const std::string &text, int size, float width) {
   size_t low = 0, high = ends.size() - 1;
   while (low < high) {
     const size_t middle = (low + high + 1) / 2;
-    if (g_host.textWidth((text.substr(0, ends[middle]) + "...").c_str(), size) <= width) {
+    if (MeasureText((text.substr(0, ends[middle]) + "...").c_str(), size) <= width) {
       low = middle;
     } else {
       high = middle - 1;
@@ -159,7 +161,7 @@ const std::string &Shortened(const std::string &text, int size, float width) {
 
 } // namespace
 
-void Init(const Host &host) { g_host = host; }
+void Init(SDL_Renderer *renderer) { g_renderer = renderer; }
 
 static bool Upright() { return g_width < g_height; }
 float Margin() { return Upright() ? 32 : 60; }
@@ -221,22 +223,22 @@ void BeginFrame() {
   ++g_frame;
 }
 
-Clip::Clip(const SDL_FRect &box) : clipped_(SDL_RenderIsClipEnabled(g_host.renderer)) {
-  SDL_RenderGetClipRect(g_host.renderer, &previous_);
+Clip::Clip(const SDL_FRect &box) : clipped_(SDL_RenderIsClipEnabled(g_renderer)) {
+  SDL_RenderGetClipRect(g_renderer, &previous_);
   const int x = (int)std::floor(box.x), y = (int)std::floor(box.y);
   SDL_Rect rect{x, y, (int)std::ceil(box.x + box.w) - x, (int)std::ceil(box.y + box.h) - y};
   if (clipped_ && !SDL_IntersectRect(&rect, &previous_, &rect)) {
     // An empty box would turn clipping off.
     rect = {-2, -2, 1, 1};
   }
-  SDL_RenderSetClipRect(g_host.renderer, &rect);
+  SDL_RenderSetClipRect(g_renderer, &rect);
 }
 
-Clip::~Clip() { SDL_RenderSetClipRect(g_host.renderer, clipped_ ? &previous_ : nullptr); }
+Clip::~Clip() { SDL_RenderSetClipRect(g_renderer, clipped_ ? &previous_ : nullptr); }
 
 void Fill(const SDL_FRect &rect, SDL_Color color) {
-  SDL_SetRenderDrawColor(g_host.renderer, color.r, color.g, color.b, color.a);
-  SDL_RenderFillRectF(g_host.renderer, &rect);
+  SDL_SetRenderDrawColor(g_renderer, color.r, color.g, color.b, color.a);
+  SDL_RenderFillRectF(g_renderer, &rect);
 }
 
 void Round(const SDL_FRect &rect, float radius, SDL_Color color) {
@@ -265,7 +267,7 @@ void Round(const SDL_FRect &rect, float radius, SDL_Color color) {
       }
     }
   }
-  SDL_RenderGeometry(g_host.renderer, texture, vertices, 16, indices, count);
+  SDL_RenderGeometry(g_renderer, texture, vertices, 16, indices, count);
 }
 
 void Ring(const SDL_FRect &rect, float radius) { Round({rect.x - 4, rect.y - 4, rect.w + 8, rect.h + 8}, radius + 4, INK); }
@@ -300,7 +302,7 @@ void Symbol(Icon icon, float x, float y, float size, SDL_Color color) {
           pixel[0] = pixel[1] = pixel[2] = 255;
         }
       }
-      it->second = SDL_CreateTextureFromSurface(g_host.renderer, surface);
+      it->second = SDL_CreateTextureFromSurface(g_renderer, surface);
     }
     SDL_FreeSurface(surface);
     SDL_FreeSurface(drawing);
@@ -317,7 +319,7 @@ void Symbol(Icon icon, float x, float y, float size, SDL_Color color) {
   const SDL_FRect destination{x - w / 2, y - h / 2, w, h};
   SDL_SetTextureColorMod(it->second, color.r, color.g, color.b);
   SDL_SetTextureAlphaMod(it->second, color.a);
-  SDL_RenderCopyF(g_host.renderer, it->second, nullptr, &destination);
+  SDL_RenderCopyF(g_renderer, it->second, nullptr, &destination);
 }
 
 void Picture(SDL_Texture *image, SDL_FRect rect, float radius, bool crop, bool bottomCorners) {
@@ -368,11 +370,11 @@ void Picture(SDL_Texture *image, SDL_FRect rect, float radius, bool crop, bool b
       indices[index++] = v;
     }
   }
-  SDL_RenderGeometry(g_host.renderer, image, vertices.data(), count * 2 + 1, indices.data(), index);
+  SDL_RenderGeometry(g_renderer, image, vertices.data(), count * 2 + 1, indices.data(), index);
 }
 
 static SDL_Texture *SmallTarget(int width, int height) {
-  SDL_Texture *texture = SDL_CreateTexture(g_host.renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, width, height);
+  SDL_Texture *texture = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, width, height);
   if (texture) {
     SDL_SetTextureScaleMode(texture, SDL_ScaleModeLinear);
     SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
@@ -388,9 +390,9 @@ static SDL_Texture *MakeBlur(SDL_Texture *image, const SDL_Rect &source) {
   if (!result) {
     return nullptr;
   }
-  SDL_Texture *const previous = SDL_GetRenderTarget(g_host.renderer);
+  SDL_Texture *const previous = SDL_GetRenderTarget(g_renderer);
   float scaleX = 1, scaleY = 1;
-  SDL_RenderGetScale(g_host.renderer, &scaleX, &scaleY);
+  SDL_RenderGetScale(g_renderer, &scaleX, &scaleY);
   Uint8 alpha = 255;
   SDL_GetTextureAlphaMod(image, &alpha);
   SDL_SetTextureAlphaMod(image, 255);
@@ -398,13 +400,13 @@ static SDL_Texture *MakeBlur(SDL_Texture *image, const SDL_Rect &source) {
     if (i < count && !g_shrunk[i]) {
       g_shrunk[i] = SmallTarget(sizes[i][0], sizes[i][1]);
     }
-    SDL_SetRenderTarget(g_host.renderer, i < count ? g_shrunk[i] : result);
-    SDL_RenderSetScale(g_host.renderer, 1, 1);
-    SDL_RenderSetClipRect(g_host.renderer, nullptr);
-    SDL_SetRenderDrawColor(g_host.renderer, 0, 0, 0, 0);
-    SDL_RenderClear(g_host.renderer);
+    SDL_SetRenderTarget(g_renderer, i < count ? g_shrunk[i] : result);
+    SDL_RenderSetScale(g_renderer, 1, 1);
+    SDL_RenderSetClipRect(g_renderer, nullptr);
+    SDL_SetRenderDrawColor(g_renderer, 0, 0, 0, 0);
+    SDL_RenderClear(g_renderer);
     if (i < count) {
-      SDL_RenderCopy(g_host.renderer, i ? g_shrunk[i - 1] : image, i ? nullptr : &source, nullptr);
+      SDL_RenderCopy(g_renderer, i ? g_shrunk[i - 1] : image, i ? nullptr : &source, nullptr);
       continue;
     }
     constexpr int reach = 2;
@@ -414,14 +416,14 @@ static SDL_Texture *MakeBlur(SDL_Texture *image, const SDL_Rect &source) {
         // Larger than the target, so that each of them covers its edges.
         const SDL_FRect shifted{(x - reach) * 1.3f, (y - reach) * 1.3f, sizes[count - 1][0] + reach * 2.6f, sizes[count - 1][1] + reach * 2.6f};
         SDL_SetTextureAlphaMod(g_shrunk[i - 1], (Uint8)(255 / ++taps));
-        SDL_RenderCopyF(g_host.renderer, g_shrunk[i - 1], nullptr, &shifted);
+        SDL_RenderCopyF(g_renderer, g_shrunk[i - 1], nullptr, &shifted);
       }
     }
     SDL_SetTextureAlphaMod(g_shrunk[i - 1], 255);
   }
   SDL_SetTextureAlphaMod(image, alpha);
-  SDL_SetRenderTarget(g_host.renderer, previous);
-  SDL_RenderSetScale(g_host.renderer, scaleX, scaleY);
+  SDL_SetRenderTarget(g_renderer, previous);
+  SDL_RenderSetScale(g_renderer, scaleX, scaleY);
   SDL_SetTextureColorMod(result, 205, 205, 205);
   return result;
 }
@@ -471,12 +473,12 @@ void Framed(SDL_Texture *image, const SDL_FRect &rect, float radius, float inset
   Picture(image, picture, corner, true);
 }
 
-float TextWidth(const std::string &text, int size) { return text.empty() ? 0 : (float)g_host.textWidth(text.c_str(), size); }
+float TextWidth(const std::string &text, int size) { return text.empty() ? 0 : (float)MeasureText(text.c_str(), size); }
 float LineHeight(int size) { return (float)size + 8; }
 
 void Text(float x, float y, const std::string &text, int size, SDL_Color color) {
   if (!text.empty()) {
-    g_host.drawText(x, y, text.c_str(), size, color);
+    DrawText(x, y, text.c_str(), size, color);
   }
 }
 
@@ -489,7 +491,7 @@ void Line(const SDL_FRect &box, const std::string &text, int size, SDL_Color col
   const bool fits = overflow < 2, moves = !fits && scrolls && g_animations;
   const std::string &shown = fits || moves ? text : Shortened(text, size, box.w);
   const float x = moves ? box.x - MarqueeOffset(box, text, overflow) : fits ? box.x + (box.w - width) * (align + 1) / 2 : box.x;
-  const float height = (float)g_host.textHeight(size), y = box.y + (box.h - height) / 2;
+  const float height = (float)TextHeight(size), y = box.y + (box.h - height) / 2;
   // Only the width is limited: accents can reach above a low box.
   const Clip clip({box.x - 1, std::min(box.y, y) - 4, box.w + 2, std::max(box.h, height) + 8});
   Text(x, y, shown, size, color);
@@ -610,7 +612,9 @@ void Switch(float right, float centerY, float height, bool on, bool enabled, SDL
 
 void Progress(const SDL_FRect &rect, double fraction) {
   Round(rect, rect.h / 2, SWITCH_OFF);
-  Round({rect.x, rect.y, std::max(rect.h, rect.w * (float)std::clamp(fraction, 0.0, 1.0)), rect.h}, rect.h / 2, ACCENT);
+  if (fraction > 0) {
+    Round({rect.x, rect.y, std::max(rect.h, rect.w * (float)std::min(fraction, 1.0)), rect.h}, rect.h / 2, ACCENT);
+  }
 }
 
 void PageHeader(const std::string &title, const std::string &detail, const std::string &context) {

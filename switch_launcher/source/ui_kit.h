@@ -46,15 +46,7 @@ enum class Icon {
   Check, Reset, Clock, Grid, Download, Star, Folder, Brush, Home, Edit, Image, Broom, Card, Usb, Plus, File, Save, Wrench, None
 };
 
-// What the launcher provides.
-struct Host {
-  SDL_Renderer *renderer = nullptr;
-  std::function<void(float x, float y, const char *text, int size, SDL_Color color)> drawText;
-  std::function<int(const char *text, int size)> textWidth;
-  std::function<int(int size)> textHeight;
-};
-
-void Init(const Host &host);
+void Init(SDL_Renderer *renderer);
 void Shutdown();
 // The page's size, and how many output pixels one of its units has. Also after changing the font.
 void SetOutput(float width, float height, float scale);
