@@ -321,12 +321,9 @@ bool findDiscKey(DiscReader &disc, const std::vector<AesKey> &keys, AesKey &foun
 }
 
 struct FstEntry {
-  bool directory = false;
-  uint32_t parent = 0;
   uint32_t offset = 0;
   uint32_t size = 0;
   uint16_t cluster = 0;
-  std::string_view name;
 };
 
 bool parseFst(const std::vector<uint8_t> &fst, uint32_t gmPartition,
@@ -395,7 +392,7 @@ bool parseFst(const std::vector<uint8_t> &fst, uint32_t gmPartition,
       if (cluster >= clusterCount)
         return false;
       if (parent == partitionDirectory && entryName == "title.tik") {
-        ticket = {false, parent, readBe32(raw + 4), readBe32(raw + 8), cluster, entryName};
+        ticket = {readBe32(raw + 4), readBe32(raw + 8), cluster};
         return ticket.size >= 0x220 && ticket.size <= kMaxTicketSize;
       }
     }

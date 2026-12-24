@@ -25,10 +25,6 @@
 #define CEMU_SWITCH_RELEASE_VERSION "1.3.6"
 #endif
 
-#ifndef CEMU_SWITCH_VERSION
-#define CEMU_SWITCH_VERSION "unknown"
-#endif
-
 namespace
 {
 	constexpr char kLatestReleaseUrl[] =

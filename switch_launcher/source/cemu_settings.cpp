@@ -474,7 +474,7 @@ bool cemu_writeSettingsXml(const char *path, const std::vector<CemuKV> &s,
   // Process metrics are unavailable through libnx.
   es(ov, "CPUUsage", "false");
   es(ov, "RAMUsage", "false");
-  es(ov, "VRAMUsage", gb("OverlayVRAM", false));
+  es(ov, "VRAMUsage", "false");
   es(ov, "ShaderCompiling", gb("NotifShaderCompile", true));
   XMLElement *a = upsertElement(doc, content, "Audio");
   ei(a, "delay", gi("AudioDelay", 2));
@@ -520,8 +520,7 @@ bool cemu_writeGameProfile(const char *dir, uint64_t titleId, const char *gameNa
     return false;
 
   const char *cpu = cemuKVGet(s, "cpuMode", "");
-  const char *tq = cemuKVGet(s, "threadQuantum", "");
-  if (strpbrk(cpu, "\r\n") || strpbrk(tq, "\r\n"))
+  if (strpbrk(cpu, "\r\n"))
     return false;
 
   bool existed = false;
@@ -541,8 +540,6 @@ bool cemu_writeGameProfile(const char *dir, uint64_t titleId, const char *gameNa
   setIniValue(lines, "General", "startWithPadView", "false");
   if (*cpu)
     setIniValue(lines, "CPU", "cpuMode", cpu);
-  if (*tq)
-    setIniValue(lines, "CPU", "threadQuantum", tq);
   const char *renderer = cemuKVGet(s, "Wrapper/Renderer", LAUNCHER_DEFAULT_RENDERER);
   const bool nativeVulkan = !strcmp(renderer, "vk");
   const bool nativeDeko = !strcmp(renderer, "deko3d");

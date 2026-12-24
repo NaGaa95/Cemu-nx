@@ -1261,9 +1261,7 @@ bool legacyGameConfigMatches(const std::string &nroPath, const std::string &argu
     return key == stableKey || (!legacyKey.empty() && key == legacyKey);
 }
 
-// Older Cemu launchers hashed the NRO path plus the complete config arguments. Enumerate only the
-// private Cemu config directory, validate its bounded grammar, recompute that historical hash, and
-// match one of this game's known IDs. This deliberately cannot claim unrelated HOME titles.
+// Shortcuts from before 1.1.4: their title ID was made of the path and the arguments. Only this game's own.
 std::vector<LegacyForwarderConfig> findLegacyForwarders(
     u64 currentTid, const std::string &nroPath, std::string_view stableKey,
     std::string_view legacyKey)
@@ -1299,8 +1297,7 @@ std::vector<LegacyForwarderConfig> findLegacyForwarders(
     return matches;
 }
 
-// Called only after the replacement shortcut has committed. Revalidate the config to close the
-// discovery/use race, snapshot CNMT before mutation, and restore HOME/CNMT if removal cannot finish.
+// After the new shortcut is there. What was removed comes back when it cannot be removed completely.
 void removeLegacyForwarder(NcmStorageId storageId, u64 currentTid,
                            const LegacyForwarderConfig &legacy)
 {

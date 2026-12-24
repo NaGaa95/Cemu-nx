@@ -63,8 +63,6 @@ static std::string uiText(const char *text) {
 static void drawToastOverlay();
 static void pumpCoverDecodeResults();
 static void cancelQueuedCoverDecodes();
-static void stopCoverDecodeWorker();
-static void stopInstallCleanup();
 #if defined(__SWITCH2__)
 static void drawJoyConMouseCursor();
 #endif
@@ -187,9 +185,7 @@ static void storeLoad(Store &s, const char *path) {
   FILE *f = fopen(path, "r");
   if (!f) return;
   setvbuf(f, nullptr, _IOFBF, 64 * 1024);
-  // Persistent library identities include canonical/current paths and a short
-  // rename history.  Keep a comfortably bounded line buffer so a valid Switch
-  // path is never truncated while loading that registry.
+  // An identity's record can be this long.
   char line[32768];
   while (fgets(line, sizeof(line), f)) {
     std::string t = trim(line);
@@ -510,9 +506,6 @@ struct SettingHelpEntry {
   const char *text;
 };
 
-/* Keep the SDL launcher descriptions beside the options they document.  This
- * gives global and per-game settings the same contextual help without adding
- * settings belonging to another emulator. */
 static const SettingHelpEntry SETTING_HELP[] = {
 #ifdef __SWITCH2__
   {CPU_BOOST_KEY, "Console clocks", "Keeps CPU boost active throughout the game. It raises the CPU clock and lowers the GPU clock. The quick menu can change it for the current session."},
@@ -1048,8 +1041,6 @@ static void shaderPacksScreen();
 static bool confirmBox(const char *title, const std::vector<std::string> &lines,const char *danger=nullptr);
 static void runUpdateScreen();
 static std::string installedReleaseTag();
-static void pollUpdateNotification();
-static void drawUpdateNotification();
 
 // What popups are drawn over: the page that opened them, without its hints.
 static std::function<void()> g_page;
@@ -1085,9 +1076,6 @@ struct SettingsPage {
 static int dropdown(const SDL_FRect &row,const char *const *labels,int count,int current,
                     bool localizeChoices=false);
 static void beginScreenFx();
-static void drawFadeIn();
-static SDL_FRect pagePanel();
-static SDL_FRect drawPageFrame(const std::string &title,const std::string &detail={},const std::string &context={});
 static bool g_rescanAfterSettings = false;
 
 struct StaticDialogText {
@@ -1612,7 +1600,6 @@ static bool hasGameExt(const char *n) {
   return false;
 }
 static std::string join(const std::string &b, const std::string &n) { std::string r=b; if(!r.empty()&&r.back()=='/') r.pop_back(); return r+"/"+n; }
-static std::string foldedKey(std::string key);
 static bool pathAtOrBelow(const std::string &path,const std::string &root);
 static bool isUsbStoragePath(const std::string &path);
 
@@ -2202,17 +2189,14 @@ static std::string canonicalGamePath(const std::string &input) {
     while(!relative.empty()&&relative.front()=='/') relative.erase(relative.begin());
     return "usb:"+foldedKey(location.id)+"/"+foldedKey(relative);
   }
-  // SMB devoptab names are deterministically derived from the configured
-  // share ID, so the normalized path is already independent of server aliases.
   return pathIdentity(path);
 }
 
 static bool identityPathExists(const GameIdentityRecord &record) {
-  if(record.retired||record.currentPath.empty())return false;
+  if(record.retired||record.currentPath.empty()) return false;
   struct stat info{};
-  if(stat(record.currentPath.c_str(),&info)!=0||(!S_ISREG(info.st_mode)&&!S_ISDIR(info.st_mode)))return false;
-  // A recycled umsN: alias must never make an old record look live for a
-  // different disk.  Re-resolve the stable USB identity before reserving it.
+  if(stat(record.currentPath.c_str(),&info)!=0||(!S_ISREG(info.st_mode)&&!S_ISDIR(info.st_mode))) return false;
+  // (umsN: can be another drive now)
   return canonicalGamePath(record.currentPath)==record.canonicalPath;
 }
 
@@ -2256,17 +2240,16 @@ static bool parseIdentityRecord(const KV &entry,GameIdentityRecord &record) {
   if(entry.v.rfind("v2,",0)==0){
     std::vector<std::string> fields;size_t start=3;
     for(;;){const size_t comma=entry.v.find(',',start);fields.push_back(entry.v.substr(start,comma==std::string::npos?std::string::npos:comma-start));if(comma==std::string::npos)break;start=comma+1;}
-    if(fields.size()<7)return false;
-    char *end=nullptr;errno=0;record.titleId=strtoull(fields[0].c_str(),&end,16);if(errno||!end||*end)return false;
-    record.format=fields[1];errno=0;record.fingerprint=strtoull(fields[2].c_str(),&end,16);if(errno||!end||*end)return false;
-    if(!decodeIdentityField(fields[3],record.canonicalPath)||!decodeIdentityField(fields[4],record.currentPath))return false;
+    if(fields.size()<7) return false;
+    char *end=nullptr;errno=0;record.titleId=strtoull(fields[0].c_str(),&end,16);if(errno||!end||*end) return false;
+    record.format=fields[1];errno=0;record.fingerprint=strtoull(fields[2].c_str(),&end,16);if(errno||!end||*end) return false;
+    if(!decodeIdentityField(fields[3],record.canonicalPath)||!decodeIdentityField(fields[4],record.currentPath)) return false;
     record.retired=fields[5]=="1";   // (paths it had before may follow)
     return !record.key.empty()&&!record.format.empty()&&!record.canonicalPath.empty();
   }
-  // Read the 1.0.x hash-only format so existing per-game data keeps its ID.
-  // It is upgraded to v2 as soon as a compatible title is observed.
+  // The format of 1.0.x
   char format[20]{};unsigned long long title=0,fingerprint=0,scope=0,locator=0;int used=0;
-  if(sscanf(entry.v.c_str(),"%llx,%19[^,],%llx,%llx,%llx%n",&title,format,&fingerprint,&scope,&locator,&used)!=5||entry.v[used])return false;
+  if(sscanf(entry.v.c_str(),"%llx,%19[^,],%llx,%llx,%llx%n",&title,format,&fingerprint,&scope,&locator,&used)!=5||entry.v[used]) return false;
   record.format=format;record.titleId=(uint64_t)title;record.fingerprint=(uint64_t)fingerprint;
   return !record.key.empty();
 }
@@ -3161,7 +3144,7 @@ static void drawRailCategories(){
   ui::DrawCategories(categories,g_rail->selected,g_rail->focused);
 }
 
-static SDL_FRect drawPageFrame(const std::string &title,const std::string &detail,const std::string &context){
+static SDL_FRect drawPageFrame(const std::string &title,const std::string &detail={},const std::string &context={}){
   clearUiBackground();
   fillRect(0,0,SW,SH,{6,11,21,110});
   if(!g_rail) ui::PageHeader(title,detail,context);
@@ -3784,19 +3767,17 @@ static bool hasConfiguredUsbBinding() {
   return false;
 }
 
-static bool refreshConfiguredUsbSources(std::vector<std::string> &paths) {
+static void refreshConfiguredUsbSources(std::vector<std::string> &paths) {
   bool persistChanged=false;
   const auto records=resolvedGameSourceRecords(true,&persistChanged);
   std::vector<std::string> resolved;
   resolved.reserve(records.size());
   for(const auto &record:records) if(!record.runtimePath.empty()) resolved.push_back(record.runtimePath);
-  const bool changed=resolved!=paths;
   paths=std::move(resolved);
   if(persistChanged){
     persistGameSourceRecords(records);
     storeSave(g_global,LAUNCHER_INI);
   }
-  return changed;
 }
 
 static void renderUsbForwarderWait() {
@@ -4020,9 +4001,7 @@ static std::string runFileBrowser(const std::string &start,BrowserMode mode) {
             std::string label=items[sel].label;
             for(const auto &location:SwitchStorage::ListUsbLocations()) if(location.id==stableId){ label=location.label; break; }
             if(confirmBoxStatic("Safely eject USB drive?",{label,"Close files using this drive before ejecting."})){
-              // A scanner can still own DIR/stat state for this filesystem.
-              // Fence it before libusbhsfs unmounts the device, then request a
-              // stable-ID reconciliation when returning to the library.
+              // (a scan can have files open there)
               stopGameScan();
               std::string error;
               if(SwitchStorage::SafelyEjectUsb(stableId,&error)){
@@ -7604,10 +7583,10 @@ int main(int argc, char **argv){
       GAMEPROFILES_DIR,GRAPHICPACKS_DIR,"sdmc:/switch/cemu/cache",
       "sdmc:/switch/cemu/install","sdmc:/switch/cemu/mlc01"
     };
-    for(const char *directory:directories) if(!ensureDirectory(directory))return false;
+    for(const char *directory:directories) if(!ensureDirectory(directory)) return false;
     shareLsfgDll();
     cleanupLegacyEmuHosts();
-    if(!updateRecoveryOk)return false;
+    if(!updateRecoveryOk) return false;
 
     struct stat configStat{};
     const bool firstRunHeadless=stat(LAUNCHER_INI,&configStat)!=0;
@@ -7619,11 +7598,11 @@ int main(int argc, char **argv){
 
     if(firstRunHeadless){
       initializeLauncherDefaults();
-      if(!storeSave(g_global,LAUNCHER_INI))return false;
+      if(!storeSave(g_global,LAUNCHER_INI)) return false;
     }
 
     const bool directUsesUsb=isUsbStoragePath(positionalForwarderPath);
-    if(directUsesUsb&&!SwitchStorage::InitializeUsb())return false;
+    if(directUsesUsb&&!SwitchStorage::InitializeUsb()) return false;
     std::vector<SwitchStorage::SmbShare> directShares=loadSmbSharesFromStore();
     const SwitchStorage::SmbShare *directSmbShare=nullptr;
     for(const auto &share:directShares){
@@ -7633,10 +7612,10 @@ int main(int argc, char **argv){
       }
     }
     if(directSmbShare){
-      if(R_FAILED(socketInitializeDefault()))return false;
+      if(R_FAILED(socketInitializeDefault())) return false;
       g_storageSocketReady=true;
       std::string error;
-      if(!SwitchStorage::MountSmb(*directSmbShare,&error))return false;
+      if(!SwitchStorage::MountSmb(*directSmbShare,&error)) return false;
     }
 
     std::vector<std::string> gamePathsHeadless=loadGameSources();
@@ -7680,12 +7659,12 @@ int main(int argc, char **argv){
       if(resolveDirectGame(directGame)){directMatched=true;break;}
       if(directUsesUsb) svcSleepThread(100000000LL);
     }
-    if(!directMatched)return false;
+    if(!directMatched) return false;
 
     recordPlayed(directGame);
     g_active=&g_global;
     commitAll();
-    if(!storeSave(g_global,LAUNCHER_INI)||!storeSave(g_recent,RECENT_INI)||!envHasNextLoad())return false;
+    if(!storeSave(g_global,LAUNCHER_INI)||!storeSave(g_recent,RECENT_INI)||!envHasNextLoad()) return false;
 
     std::vector<CemuKV> effective=buildEffectiveSettings(directGame.key);
     const char *configuredRenderer=cemuKVGet(effective,"Wrapper/Renderer",LAUNCHER_DEFAULT_RENDERER);

@@ -245,12 +245,6 @@ struct CnmtHeader {
 };
 static_assert(sizeof(CnmtHeader) == 0x20);
 
-struct NcmContentMetaData {
-    NcmContentMetaHeader header;
-    NcmApplicationMetaExtendedHeader extended;
-    NcmContentInfo infos[3];
-};
-
 // libnx does not expose this NCM record.
 struct FwdContentStorageRecord {
     NcmContentMetaKey key;
