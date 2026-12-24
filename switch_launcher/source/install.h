@@ -1,17 +1,19 @@
 #pragma once
+
+#include "file_ops.h"
+
 #include <cstdint>
 #include <string>
 #include <vector>
 
-// Extracted titles (folders holding code/app.xml) at srcFolder or up to two levels below it, so one folder holding
-// a game, its update and its DLC installs at once
-std::vector<std::string> cemu_findTitleFolders(const std::string &srcFolder);
+struct CemuInstallable {
+  std::string folder;
+  uint64_t titleId;
+};
 
-uint64_t cemu_peekTitleId(const std::string &srcFolder);
+// Extracted titles (folders with code/app.xml): the folder itself, or up to two levels below it, so that one folder
+// with a game, its update and its DLC installs at once.
+std::vector<CemuInstallable> cemu_findInstallable(const std::string &folder, size_t most = 64);
 
-// Title metadata determines the destination; progress may be null.
-int cemu_installTitle(const std::string &srcFolder, const std::string &mlcRoot,
-                      void (*progress)(int), std::string &errMsg);
-
-bool cemu_removeInstalledComponent(const std::string &mlcRoot, uint64_t titleId,
-                                   std::string &errMsg);
+// Copies a title into mlc01. An installed one is replaced once the copy is complete.
+bool cemu_installTitle(const CemuInstallable &title, const std::string &mlcRoot, FileCopy &copy, std::string &error);

@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include <string>
 #include <vector>
 #include <cstdint>
@@ -27,8 +28,12 @@ struct CemuInstalledComponent {
   bool metadataValid = false;
 };
 
+// With their sizes. baseTitle: only this game's, or 0.
 std::vector<CemuInstalledComponent> cemu_scanInstalledComponents(
-    const std::string &mlcRoot, bool measureSizes = false);
+    const std::string &mlcRoot, uint64_t baseTitle, const std::atomic_bool &cancel);
+size_t cemu_countInstalledComponents(const std::string &mlcRoot);
+// What installations that were cut off have left.
+void cemu_removeUnfinishedInstalls(const std::string &mlcRoot, const std::atomic_bool &cancel);
 
 struct TitleCacheEntry { std::string path; uint64_t titleId; std::string name; };
 std::vector<TitleCacheEntry> cemu_loadTitleCache(const std::string &cacheXmlPath);

@@ -1,8 +1,8 @@
 #include "cemu_titles.h"
 #include "cemu_container_title.h"
+#include "file_ops.h"
 #include "tinyxml2.h"
 
-#include <dirent.h>
 #include <sys/stat.h>
 #include <cstring>
 #include <algorithm>
@@ -79,25 +79,12 @@ static uint64_t baseTitleId(uint64_t titleId) {
   return 0x0005000000000000ULL | (titleId & 0xFFFFFFFFULL);
 }
 
-static uint64_t treeSize(const std::string &path, unsigned depth = 0) {
-  if (depth > 64)
-    return 0;
-  struct stat st{};
-  if (lstat(path.c_str(), &st) != 0)
-    return 0;
-  if (!S_ISDIR(st.st_mode))
-    return S_ISREG(st.st_mode) && st.st_size > 0 ? (uint64_t)st.st_size : 0;
-  DIR *dir = opendir(path.c_str());
-  if (!dir)
-    return 0;
+static uint64_t treeSize(const std::string &path) {
+  std::vector<FolderEntry> entries;
+  ListFolder(path, entries);
   uint64_t total = 0;
-  while (dirent *entry = readdir(dir)) {
-    if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, ".."))
-      continue;
-    const uint64_t size = treeSize(path + "/" + entry->d_name, depth + 1);
-    total = size > UINT64_MAX - total ? UINT64_MAX : total + size;
-  }
-  closedir(dir);
+  for (const FolderEntry &entry : entries)
+    total += entry.folder ? treeSize(path + "/" + entry.name) : entry.size;
   return total;
 }
 
@@ -172,40 +159,25 @@ std::string cemu_normalizeTitlePath(const std::string &path) {
 
 std::vector<CemuTitle> cemu_scanMlcTitles(const std::string &mlcRoot) {
   std::vector<CemuTitle> out;
-  std::string baseDir = mlcRoot + "/usr/title/00050000";
-  DIR *d = opendir(baseDir.c_str());
-  if (!d)
-    return out;
-  struct dirent *e;
-  while ((e = readdir(d))) {
-    if (e->d_name[0] == '.')
+  const std::string base = mlcRoot + "/usr/title/00050000";
+  std::vector<FolderEntry> entries;
+  ListFolder(base, entries);
+  for (const FolderEntry &entry : entries) {
+    uint64_t low = 0, titleId = 0;
+    if (!entry.folder || !parseHex(entry.name.c_str(), 8, low))
       continue;
-    std::string low = e->d_name;
-    uint64_t lowTitleId = 0;
-    if (!parseHex(low.c_str(), 8, lowTitleId))
-      continue;
-    std::string dir = baseDir + "/" + low;
-    std::string meta = dir + "/meta/meta.xml";
-    struct stat st{};
-    if (stat(dir.c_str(), &st) != 0 || !S_ISDIR(st.st_mode) ||
-        stat(meta.c_str(), &st) != 0 || !S_ISREG(st.st_mode))
-      continue;
-    CemuTitle t;
-    t.titleId = (0x00050000ULL << 32) | lowTitleId;
-    uint64_t metadataTitleId = 0;
-    if (!readMetadata(meta, metadataTitleId, t.name) || metadataTitleId != t.titleId)
-      continue;
-    std::string icon = dir + "/meta/iconTex.tga";
-    if (stat(icon.c_str(), &st) == 0 && S_ISREG(st.st_mode))
-      t.iconPath = icon;
-    out.push_back(std::move(t));
+    const std::string meta = base + "/" + entry.name + "/meta/";
+    CemuTitle title;
+    title.titleId = (0x00050000ULL << 32) | low;
+    title.iconPath = meta + "iconTex.tga";
+    if (readMetadata(meta + "meta.xml", titleId, title.name) && titleId == title.titleId)
+      out.push_back(std::move(title));
   }
-  closedir(d);
   return out;
 }
 
 std::vector<CemuInstalledComponent> cemu_scanInstalledComponents(
-    const std::string &mlcRoot, bool measureSizes) {
+    const std::string &mlcRoot, uint64_t baseTitle, const std::atomic_bool &cancel) {
   struct TypeInfo {
     uint32_t high;
     CemuInstalledKind kind;
@@ -221,34 +193,25 @@ std::vector<CemuInstalledComponent> cemu_scanInstalledComponents(
     char highName[9];
     snprintf(highName, sizeof(highName), "%08x", type.high);
     const std::string typeDir = mlcRoot + "/usr/title/" + highName;
-    DIR *dir = opendir(typeDir.c_str());
-    if (!dir)
-      continue;
-    while (dirent *entry = readdir(dir)) {
-      if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, ".."))
-        continue;
+    std::vector<FolderEntry> entries;
+    ListFolder(typeDir, entries);
+    for (const FolderEntry &entry : entries) {
       uint64_t low = 0;
-      if (!parseHex(entry->d_name, 8, low))
+      if (cancel || !entry.folder || !parseHex(entry.name.c_str(), 8, low) || (baseTitle && low != (uint32_t)baseTitle))
         continue;
-      const std::string path = typeDir + "/" + entry->d_name;
-      struct stat st{};
-      if (lstat(path.c_str(), &st) != 0 || !S_ISDIR(st.st_mode) || S_ISLNK(st.st_mode))
-        continue;
-
+      const std::string path = typeDir + "/" + entry.name;
       CemuInstalledComponent component;
       component.titleId = (uint64_t(type.high) << 32) | low;
       component.baseTitleId = 0x0005000000000000ULL | low;
       component.kind = type.kind;
       component.path = path;
-      if (measureSizes)
-        component.sizeBytes = treeSize(path);
+      component.sizeBytes = treeSize(path);
       uint64_t metadataTitleId = 0;
       component.metadataValid = readMetadata(path + "/meta/meta.xml",
                                              metadataTitleId, component.name) &&
                                 metadataTitleId == component.titleId;
       out.push_back(std::move(component));
     }
-    closedir(dir);
   }
 
   for (auto &component : out) {
@@ -267,6 +230,33 @@ std::vector<CemuInstalledComponent> cemu_scanInstalledComponents(
     return (int)left.kind < (int)right.kind;
   });
   return out;
+}
+
+size_t cemu_countInstalledComponents(const std::string &mlcRoot) {
+  size_t count = 0;
+  for (const char *type : {"00050000", "0005000e", "0005000c"}) {
+    std::vector<FolderEntry> entries;
+    uint64_t low = 0;
+    ListFolder(mlcRoot + "/usr/title/" + type, entries);
+    for (const FolderEntry &entry : entries)
+      count += entry.folder && parseHex(entry.name.c_str(), 8, low);
+  }
+  return count;
+}
+
+void cemu_removeUnfinishedInstalls(const std::string &mlcRoot, const std::atomic_bool &cancel) {
+  for (const char *parent : {"/usr/title", "/sys/title"}) {
+    const std::string root = mlcRoot + parent;
+    std::vector<FolderEntry> types;
+    ListFolder(root, types);
+    for (const FolderEntry &type : types) {
+      std::vector<FolderEntry> titles;
+      if (type.folder) ListFolder(root + "/" + type.name, titles);
+      for (const FolderEntry &title : titles)
+        if (title.name[0] == '.' && title.name.find(".install.tmp") != std::string::npos)
+          RemoveTree(root + "/" + type.name + "/" + title.name, &cancel);
+    }
+  }
 }
 
 static std::string basename_of(const std::string &p) {
