@@ -339,7 +339,12 @@ void NX_NORETURN loadNro(void) {
         }
 
         u64 bytes_read = 0;
-        rc = fsFileRead(&f, 0, start, g_heapSize, FsReadOption_None, &bytes_read);
+        // Only the program: the romfs behind it in the file, with the cores, is not needed here and takes seconds to read.
+        const u64 head_size = sizeof(*start) + sizeof(*header);
+        rc = fsFileRead(&f, 0, start, head_size, FsReadOption_None, &bytes_read);
+        if (R_SUCCEEDED(rc) && bytes_read == head_size && header->magic == NROHEADER_MAGIC &&
+            header->size >= head_size && header->size <= g_heapSize)
+            rc = fsFileRead(&f, 0, start, header->size, FsReadOption_None, &bytes_read);
         fsFileClose(&f);
         fsFsClose(&fs);
         if (R_FAILED(rc))

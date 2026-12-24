@@ -1,15 +1,16 @@
 #pragma once
 #include <atomic>
+#include <cstddef>
 #include <string>
 #include <vector>
 
 enum {
   GRIDDB_OK = 0,
-  GRIDDB_NO_KEY,     // missing or rejected API key
-  GRIDDB_NO_NET,     // network/DNS/connect failure
-  GRIDDB_NOT_FOUND,  // no matching game or artwork
-  GRIDDB_ERROR,      // other (write failed, bad response)
-  GRIDDB_CANCELLED,  // caller cancelled the active transfer
+  GRIDDB_NO_KEY,
+  GRIDDB_NO_NET,
+  GRIDDB_NOT_FOUND,
+  GRIDDB_ERROR,
+  GRIDDB_CANCELLED,
 };
 
 struct GridDbGameResult {
@@ -40,9 +41,13 @@ int griddb_fetch_background(const std::string &apiKey, long gameId,
                             const std::string &outPath,
                             const std::atomic_bool *cancel = nullptr);
 
-int griddb_fetch_icons(const std::string &key, const std::string &title,
-                       const std::string &outDir, int maxCount,
+#ifndef __SWITCH2__
+// Icons for a game's HOME Menu shortcut: up to maxCount square covers, then icons, downloaded to outDir.
+int griddb_fetch_icons(const std::string &apiKey, long gameId,
+                       const std::string &outDir, size_t maxCount,
+                       std::vector<std::string> &paths,
                        const std::atomic_bool *cancel = nullptr);
+#endif
 
 bool griddb_global_init(void);
 void griddb_global_exit(void);

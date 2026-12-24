@@ -32,7 +32,6 @@
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <unistd.h>
-#include <dirent.h>
 
 #include "griddb.h"
 #include "cemu_container_title.h"
@@ -6393,19 +6392,36 @@ static SDL_Texture *loadFittedTexture(const std::string &path,int width,int heig
   return takeTexture(scaled);
 }
 
+#if defined(__SWITCH2__)
+// (kaiHEN gives homebrew no ns, ncm or spl)
+static void forwarderWizard(Game &) {
+  modalMessageStatic("Shortcut unavailable",{"HOME Menu shortcuts are not available on the Switch 2."});
+}
+#else
 static bool pickIcon(Game &g, char *outPath, size_t outSize) {
   std::string base = std::string(DATA_DIR) + "/forwarders", tmp = base + "/iconpick";
   mkdir(base.c_str(),0777); mkdir(tmp.c_str(),0777);
-  if(DIR*d=opendir(tmp.c_str())){ struct dirent*e; while((e=readdir(d))) if(e->d_name[0]!='.') remove((tmp+"/"+std::string(e->d_name)).c_str()); closedir(d); }
-  std::vector<std::string> paths; struct stat st;
-  if(!g.iconPath.empty() && stat(g.iconPath.c_str(),&st)==0) paths.push_back(g.iconPath);
-  { std::string cp=coverPath(g); if(stat(cp.c_str(),&st)==0) paths.push_back(cp); }
-  std::string key=steamGridDbKey();
+  std::vector<FolderEntry> previous;
+  ListFolder(tmp,previous);
+  for(const FolderEntry &entry:previous) remove((tmp+"/"+entry.name).c_str());
+  std::vector<std::string> paths;
+  if(!g.iconPath.empty()&&regularFileExists(g.iconPath)) paths.push_back(g.iconPath);
+  if(regularFileExists(coverPath(g))) paths.push_back(coverPath(g));
+  const std::string key=steamGridDbKey();
   if(!key.empty()){
-    int nf=0;
-    if(!runCancellableTask("Choose an icon","Fetching icons from SteamGridDB...",
-       [&](const std::atomic_bool &cancel){ nf=griddb_fetch_icons(key,g.title,tmp,14,&cancel); })) return false;
-    for(int i=0;i<nf;i++){ char p[300]; snprintf(p,sizeof(p),"%s/gicon_%d.png",tmp.c_str(),i); paths.push_back(p); }
+    int result=GRIDDB_OK;
+    long id=strtol(storeGet(g_global,artworkKey(g,"GameId").c_str(),"0"),nullptr,10);
+    std::vector<std::string> icons;
+    const bool finished=runCancellableTask("Choose an icon","Fetching icons from SteamGridDB...",[&](const std::atomic_bool &cancel){
+      if(id<=0){
+        std::vector<GridDbGameResult> matches;
+        result=griddb_search_games(key,g.title,matches,&cancel);
+        if(result==GRIDDB_OK) id=matches.front().id;
+      }
+      if(result==GRIDDB_OK) result=griddb_fetch_icons(key,id,tmp,14,icons,&cancel);
+    });
+    paths.insert(paths.end(),icons.begin(),icons.end());
+    if(finished&&result!=GRIDDB_OK&&result!=GRIDDB_NOT_FOUND) toast(tr(gridDbErrorText(result)));
   }
   if(paths.empty()){ toastStatic("No icon found - add a SteamGridDB key or download a cover first"); return false; }
   const int n=(int)paths.size();
@@ -6416,7 +6432,7 @@ static bool pickIcon(Game &g, char *outPath, size_t outSize) {
   std::vector<SDL_FRect> cells;
   for(int i=0;i<n;i++) cells.push_back({x0+i%cols*(cell+gap),y0+i/cols*(cell+gap),cell,cell});
   std::vector<SDL_Texture*> tex(n,nullptr);
-  for(int i=0;i<n;i++) tex[i]=loadFittedTexture(paths[i],(int)cell,(int)cell);
+  for(int i=0;i<n;i++) tex[i]=takeTexture(ui::HomeMenuIcon(paths[i]));
   int sel=0, chosen=-1; bool done=false; beginScreenFx();
   while(!done){
     if (!beginUiFrame()) { done=true; break; }
@@ -6455,12 +6471,6 @@ static bool pickIcon(Game &g, char *outPath, size_t outSize) {
 }
 
 static void forwarderWizard(Game &g) {
-#if defined(__SWITCH2__)
-  // No HOME Menu shortcuts on the Switch 2 (no ns, ncm or spl under kaiHEN): say so before asking for details.
-  (void)g;
-  modalMessageStatic("Shortcut unavailable",{"HOME Menu shortcuts are not available on the Switch 2."});
-  return;
-#endif
   const SDL_FRect content=contentPanel();
   const SDL_FRect iconPanel{ui::Margin(),ui::TOP,300,300};
   const std::vector<SDL_FRect> rects={iconPanel,{content.x,content.y,content.w,92},{content.x,content.y+104,content.w,92},
@@ -6469,10 +6479,9 @@ static void forwarderWizard(Game &g) {
   char name[256]; snprintf(name,sizeof(name),"%s",g.title.c_str());
   char author[128]; snprintf(author,sizeof(author),"%s","naga");
   char icon[300]={0};
-  { struct stat st; std::string cp=coverPath(g);
-    if(stat(cp.c_str(),&st)==0) snprintf(icon,sizeof(icon),"%s",cp.c_str());
-    else if(!g.iconPath.empty() && stat(g.iconPath.c_str(),&st)==0) snprintf(icon,sizeof(icon),"%s",g.iconPath.c_str()); }
-  SDL_Texture *iconTex = icon[0] ? loadFittedTexture(icon,isz,isz) : nullptr;
+  if(regularFileExists(coverPath(g))) snprintf(icon,sizeof(icon),"%s",coverPath(g).c_str());
+  else if(!g.iconPath.empty()&&regularFileExists(g.iconPath)) snprintf(icon,sizeof(icon),"%s",g.iconPath.c_str());
+  SDL_Texture *iconTex = icon[0] ? takeTexture(ui::HomeMenuIcon(icon)) : nullptr;
   int sel=3; bool done=false; beginScreenFx();
   const PageScope page([&]{
     drawPageFrame(uiText("Create HOME shortcut"), g.title);
@@ -6507,11 +6516,11 @@ static void forwarderWizard(Game &g) {
     char err[256]={0}; bool ok=forwarder_create(g.key,g.legacyKey,name,author,icon,err,sizeof(err));
     appletSetCpuBoostMode(ApmCpuBoostMode_Normal);
     if(ok){ toastStatic("HOME shortcut installed"); done=true; }
-    else modalMessageStatic("Shortcut failed", { std::string(err[0]?err:"Unknown error") });
+    else modalMessageStatic("Shortcut failed", { uiText(err[0]?err:"Unknown error") });
     beginScreenFx();
   };
   auto activate=[&](){
-    if(sel==0){ char p[300]; if(pickIcon(g,p,sizeof(p))){ snprintf(icon,sizeof(icon),"%s",p); if(iconTex)SDL_DestroyTexture(iconTex); iconTex=loadFittedTexture(icon,isz,isz); } beginScreenFx(); }
+    if(sel==0){ char p[300]; if(pickIcon(g,p,sizeof(p))){ snprintf(icon,sizeof(icon),"%s",p); if(iconTex)SDL_DestroyTexture(iconTex); iconTex=takeTexture(ui::HomeMenuIcon(icon)); } beginScreenFx(); }
     else if(sel==1) edit(tr("Shortcut name"), name, sizeof(name));
     else if(sel==2) edit(tr("Author"), author, sizeof(author));
     else build();
@@ -6545,6 +6554,7 @@ static void forwarderWizard(Game &g) {
   }
   if(iconTex) SDL_DestroyTexture(iconTex);
 }
+#endif
 
 static void showTitleIdUnavailable(const char *title,const Game &game) {
   std::vector<std::string> lines;
@@ -7571,22 +7581,29 @@ int main(int argc, char **argv){
   const bool allowShortcutAutolaunch=SwitchLaunch::AllowShortcutAutolaunch(
     pendingLaunchError,addressSpaceError,isAppletMode());
 
-  if(!positionalForwarderPath.empty() && allowShortcutAutolaunch){
+  // A shortcut's game on the SD card is usually still where it was last.
+  std::string shortcutKey,shortcutPath;
+  if(allowShortcutAutolaunch&&positionalForwarderPath.empty())
+    for(int index=1;index+1<argc;index++) if(!strcmp(argv[index],"-g")){ shortcutKey=argv[index+1]; break; }
+  if(!shortcutKey.empty()){
+    storeLoad(g_gameIdentities,GAME_IDENTITIES_INI);
+    GameIdentityRecord record;
+    if(parseIdentityRecord({shortcutKey,storeGet(g_gameIdentities,shortcutKey.c_str(),"")},record)&&!record.retired)
+      shortcutPath=record.currentPath;
+    struct stat info{};
+    if(shortcutPath.rfind("sdmc:/",0)==0&&stat(shortcutPath.c_str(),&info)==0) positionalForwarderPath=shortcutPath;
+  }
+
+  const auto launchDirectly=[&]()->bool{
     const char *directories[]={
       "sdmc:/switch",DATA_DIR,EMU_HOST_DIR,COVERS_DIR,GAMECFG_DIR,DEF_GAMEDIR,
       GAMEPROFILES_DIR,GRAPHICPACKS_DIR,"sdmc:/switch/cemu/cache",
       "sdmc:/switch/cemu/install","sdmc:/switch/cemu/mlc01"
     };
-    for(const char *directory:directories) if(!ensureDirectory(directory)){
-      cleanupLauncher();
-      return 1;
-    }
+    for(const char *directory:directories) if(!ensureDirectory(directory))return false;
     shareLsfgDll();
     cleanupLegacyEmuHosts();
-    if(!updateRecoveryOk){
-      cleanupLauncher();
-      return 1;
-    }
+    if(!updateRecoveryOk)return false;
 
     struct stat configStat{};
     const bool firstRunHeadless=stat(LAUNCHER_INI,&configStat)!=0;
@@ -7598,17 +7615,11 @@ int main(int argc, char **argv){
 
     if(firstRunHeadless){
       initializeLauncherDefaults();
-      if(!storeSave(g_global,LAUNCHER_INI)){
-        cleanupLauncher();
-        return 1;
-      }
+      if(!storeSave(g_global,LAUNCHER_INI))return false;
     }
 
     const bool directUsesUsb=isUsbStoragePath(positionalForwarderPath);
-    if(directUsesUsb&&!SwitchStorage::InitializeUsb()){
-      cleanupLauncher();
-      return 1;
-    }
+    if(directUsesUsb&&!SwitchStorage::InitializeUsb())return false;
     std::vector<SwitchStorage::SmbShare> directShares=loadSmbSharesFromStore();
     const SwitchStorage::SmbShare *directSmbShare=nullptr;
     for(const auto &share:directShares){
@@ -7618,16 +7629,10 @@ int main(int argc, char **argv){
       }
     }
     if(directSmbShare){
-      if(R_FAILED(socketInitializeDefault())){
-        cleanupLauncher();
-        return 1;
-      }
+      if(R_FAILED(socketInitializeDefault()))return false;
       g_storageSocketReady=true;
       std::string error;
-      if(!SwitchStorage::MountSmb(*directSmbShare,&error)){
-        cleanupLauncher();
-        return 1;
-      }
+      if(!SwitchStorage::MountSmb(*directSmbShare,&error))return false;
     }
 
     std::vector<std::string> gamePathsHeadless=loadGameSources();
@@ -7655,6 +7660,7 @@ int main(int argc, char **argv){
       GameIdentities identities(g_gameIdentities,false);
       Store foundTitles,foundIdentities;
       identifyGame(game,isDirectory,g_containerTitles,titleCache,identities,foundTitles,foundIdentities,g_titles);
+      if(!shortcutKey.empty()&&game.key!=shortcutKey) return false;
       migrateGameIdentity(game,listFileNames(COVERS_DIR),listFileNames(GAMECFG_DIR));
       for(const KV &entry:foundTitles.kv) storeSet(g_containerTitles,entry.k.c_str(),entry.v.c_str());
       for(const KV &entry:foundIdentities.kv) storeSet(g_gameIdentities,entry.k.c_str(),entry.v.c_str());
@@ -7670,18 +7676,12 @@ int main(int argc, char **argv){
       if(resolveDirectGame(directGame)){directMatched=true;break;}
       if(directUsesUsb) svcSleepThread(100000000LL);
     }
-    if(!directMatched){
-      cleanupLauncher();
-      return 1;
-    }
+    if(!directMatched)return false;
 
     recordPlayed(directGame);
     g_active=&g_global;
     commitAll();
-    if(!storeSave(g_global,LAUNCHER_INI)||!storeSave(g_recent,RECENT_INI)||!envHasNextLoad()){
-      cleanupLauncher();
-      return 1;
-    }
+    if(!storeSave(g_global,LAUNCHER_INI)||!storeSave(g_recent,RECENT_INI)||!envHasNextLoad())return false;
 
     std::vector<CemuKV> effective=buildEffectiveSettings(directGame.key);
     const char *configuredRenderer=cemuKVGet(effective,"Wrapper/Renderer",LAUNCHER_DEFAULT_RENDERER);
@@ -7705,11 +7705,15 @@ int main(int argc, char **argv){
       configOk=writeLaunchHandoff(effective,renderer,directGame.path,directGame.titleId,lsfgPrepared);
     }
     appletSetCpuBoostMode(ApmCpuBoostMode_Normal);
-    if(!configOk) remove(LAUNCH_HANDOFF);
+    if(!configOk){
+      remove(LAUNCH_HANDOFF);
+      return false;
+    }
     cleanupLauncher();
-    if(configOk) envSetNextLoad(payload.destination,payload.destination);
-    return configOk?0:1;
-  }
+    envSetNextLoad(payload.destination,payload.destination);
+    return true;
+  };
+  if(!positionalForwarderPath.empty()&&allowShortcutAutolaunch&&launchDirectly()) return 0;
 
   LauncherLocalization::Initialize(isAppletMode()?"system":storeGet(g_global,"Wrapper/Language","system"));
   SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS,"1");
@@ -7891,18 +7895,13 @@ int main(int argc, char **argv){
     userExit=true; running=false; return true;
   };
 
-  bool forwarderRequested=false,forwarderMatched=false;
-  std::string forwarderKey;
-  for(int ai=allowShortcutAutolaunch?1:argc; ai+1<argc; ai++) if(strcmp(argv[ai],"-g")==0){
-    forwarderRequested=true;
-    forwarderKey=argv[ai+1];
-    if (Game *game = findGameByKey(forwarderKey)){ selectGame(*game); forwarderMatched=true; }
-    break;
-  }
+  const bool forwarderRequested=!shortcutKey.empty();
+  if(!positionalForwarderPath.empty()&&!forwarderRequested&&allowShortcutAutolaunch)
+    modalMessageStatic("Game not found",{positionalForwarderPath});
   if(!forwarderRequested&&g_griddbReady&&
      strcmp(storeGet(g_global,"Wrapper/CheckUpdatesAtBoot","true"),"false")!=0)
     LauncherUpdate_StartCheck(installedReleaseTag());
-  bool forwarderPending=forwarderRequested&&!forwarderMatched;
+  bool forwarderPending=forwarderRequested;
   const Uint32 forwarderDeadline=forwarderPending?SDL_GetTicks()+10000:0;
   std::vector<std::string> pendingMountedSources;
   bool keepLibrarySelection=false,discKeyChecked=false;
@@ -8021,7 +8020,7 @@ libraryLoop:
         storageFirstPass=false;storageAppliedVersion=sourceConfigVersion;
         storageRefreshPending=false;
         sel=visibleIndexForKey(selected);top=0;
-        if(forwarderPending) if(Game *game=findGameByKey(forwarderKey)){
+        if(forwarderPending) if(Game *game=findGameByKey(shortcutKey)){
           selectGame(*game);
           forwarderPending=false;
         }
@@ -8036,7 +8035,8 @@ libraryLoop:
       }
     }
     if(storageIntegrated&&storageRefreshPending) startStorageRefresh();
-    if(forwarderPending&&SDL_TICKS_PASSED(SDL_GetTicks(),forwarderDeadline)){
+    const bool searching=g_libraryScan||!storageIntegrated||storageRefreshPending||!pendingMountedSources.empty();
+    if(forwarderPending&&!searching&&SDL_TICKS_PASSED(SDL_GetTicks(),forwarderDeadline)&&!findGameByKey(shortcutKey)){
       forwarderPending=false;
       modalMessageStatic("Game not found",{"The shortcut's game is not in the current library.","","Reconnect its storage or update the game folders."});
       running=false;
@@ -8052,13 +8052,13 @@ libraryLoop:
         }
       }
       if(!running) break;
-      if(Game *game=findGameByKey(forwarderKey)){
+      if(Game *game=findGameByKey(shortcutKey)){
         selectGame(*game);
         forwarderPending=false;
         break;
       }
       renderUsbForwarderWait();
-      waitForNextUiFrame();
+      waitForNextUiFrame(true);
       continue;
     }
     SDL_Event event; navRepeat();

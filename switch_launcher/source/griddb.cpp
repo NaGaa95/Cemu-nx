@@ -14,7 +14,9 @@
 #include <vector>
 
 static constexpr size_t MAX_BODY = 24u * 1024 * 1024;
-static bool g_networkReady = false;
+static bool g_networkReady = false, g_ownSockets = false;
+// Requests never overlap. They share this one, so that a server is only connected to once.
+static CURL *g_curl = nullptr;
 struct Buf { std::string data; };
 static size_t write_cb(void *p, size_t sz, size_t n, void *u) {
   Buf *b = (Buf *)u;
@@ -38,8 +40,10 @@ static bool http_get(const std::string &url, const std::string &bearer,
   if (code) *code = 0;
   if (cancel && cancel->load(std::memory_order_acquire)) return false;
   if (!g_networkReady) return false;
-  CURL *c = curl_easy_init();
+  if (!g_curl) g_curl = curl_easy_init();
+  CURL *c = g_curl;
   if (!c) return false;
+  curl_easy_reset(c);
   Buf b;
   struct curl_slist *hdr = nullptr;
   if (!bearer.empty()) {
@@ -59,7 +63,8 @@ static bool http_get(const std::string &url, const std::string &bearer,
   curl_easy_setopt(c, CURLOPT_PROTOCOLS, CURLPROTO_HTTPS);
   curl_easy_setopt(c, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTPS);
 #endif
-  curl_easy_setopt(c, CURLOPT_TIMEOUT, 25L);
+  curl_easy_setopt(c, CURLOPT_LOW_SPEED_LIMIT, 1024L);
+  curl_easy_setopt(c, CURLOPT_LOW_SPEED_TIME, 15L);
   curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, 8L);
   curl_easy_setopt(c, CURLOPT_NOPROGRESS, 0L);
   curl_easy_setopt(c, CURLOPT_XFERINFOFUNCTION, transfer_progress);
@@ -71,7 +76,6 @@ static bool http_get(const std::string &url, const std::string &bearer,
   curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &hc);
   if (code) *code = hc;
   if (hdr) curl_slist_free_all(hdr);
-  curl_easy_cleanup(c);
   out.swap(b.data);
   return rc == CURLE_OK;
 }
@@ -263,9 +267,12 @@ static bool json_object_number(const std::string &object, const char *field, lon
 
 bool griddb_global_init(void) {
   if (g_networkReady) return true;
-  if (R_FAILED(socketInitializeDefault())) return false;
+  // (the network shares may have started them)
+  const Result sockets = socketInitializeDefault();
+  if (R_FAILED(sockets) && sockets != MAKERESULT(Module_Libnx, LibnxError_AlreadyInitialized)) return false;
+  g_ownSockets = R_SUCCEEDED(sockets);
   if (curl_global_init(CURL_GLOBAL_ALL) != CURLE_OK) {
-    socketExit();
+    if (g_ownSockets) socketExit();
     return false;
   }
   g_networkReady = true;
@@ -273,8 +280,10 @@ bool griddb_global_init(void) {
 }
 void griddb_global_exit(void) {
   if (!g_networkReady) return;
+  curl_easy_cleanup(g_curl);
+  g_curl = nullptr;
   curl_global_cleanup();
-  socketExit();
+  if (g_ownSockets) socketExit();
   g_networkReady = false;
 }
 
@@ -310,16 +319,9 @@ int griddb_search_games(const std::string &key, const std::string &title,
   return results.empty() ? GRIDDB_NOT_FOUND : GRIDDB_OK;
 }
 
-static int fetch_artworks(const std::string &key, long gameId, const char *kind,
-                          const char *dimensions, std::vector<GridDbArtwork> &artworks,
-                          const std::atomic_bool *cancel) {
-  artworks.clear();
-  if (key.empty()) return GRIDDB_NO_KEY;
-  if (gameId <= 0) return GRIDDB_NOT_FOUND;
-  char endpoint[384];
-  snprintf(endpoint, sizeof(endpoint),
-           "https://www.steamgriddb.com/api/v2/%s/game/%ld?types=static&mimes=image/png,image/jpeg&nsfw=false&humor=false&order=score%s%s",
-           kind, gameId, *dimensions ? "&dimensions=" : "", dimensions);
+static int request_artworks(const std::string &key, const char *endpoint,
+                            std::vector<GridDbArtwork> &artworks,
+                            const std::atomic_bool *cancel) {
   std::string response;
   long code = 0;
   if (!http_get(endpoint, key, response, &code, cancel))
@@ -348,6 +350,19 @@ static int fetch_artworks(const std::string &key, long gameId, const char *kind,
     if (artworks.size() >= 100) break;
   }
   return artworks.empty() ? GRIDDB_NOT_FOUND : GRIDDB_OK;
+}
+
+static int fetch_artworks(const std::string &key, long gameId, const char *kind,
+                          const char *dimensions, std::vector<GridDbArtwork> &artworks,
+                          const std::atomic_bool *cancel) {
+  artworks.clear();
+  if (key.empty()) return GRIDDB_NO_KEY;
+  if (gameId <= 0) return GRIDDB_NOT_FOUND;
+  char endpoint[384];
+  snprintf(endpoint, sizeof(endpoint),
+           "https://www.steamgriddb.com/api/v2/%s/game/%ld?types=static&mimes=image/png,image/jpeg&nsfw=false&humor=false&order=score%s%s",
+           kind, gameId, *dimensions ? "&dimensions=" : "", dimensions);
+  return request_artworks(key, endpoint, artworks, cancel);
 }
 
 int griddb_fetch_artworks(const std::string &key, long gameId,
@@ -381,46 +396,27 @@ int griddb_fetch_background(const std::string &key, long gameId,
   return griddb_download_image(artworks.front().url, outPath, cancel);
 }
 
-int griddb_fetch_icons(const std::string &key, const std::string &title,
-                       const std::string &outDir, int maxCount,
-                       const std::atomic_bool *cancel) {
-  if (key.empty()) return 0;
-  std::vector<GridDbGameResult> games;
-  if (griddb_search_games(key, title, games, cancel) != GRIDDB_OK) return 0;
-  long gameId = games.front().id;
-  const int cap = maxCount * 3;
-  std::vector<std::string> urls;
-  auto collect = [&](const char *api) {
-    std::string r; long c = 0;
-    if (!http_get(api, key, r, &c, cancel) || status_err(c)) return;
-    size_t pos = 0; const std::string tag = "\"url\":\"";
-    while ((int)urls.size() < cap) {
-      size_t at = r.find(tag, pos);
-      if (at == std::string::npos) break;
-      size_t s = at + tag.size(), e = r.find('"', s);
-      if (e == std::string::npos) break;
-      std::string u = r.substr(s, e - s);
-      pos = e + 1;
-      std::string clean; clean.reserve(u.size());
-      for (size_t i = 0; i < u.size(); i++) { if (u[i] == '\\' && i + 1 < u.size()) continue; clean += u[i]; }
-      urls.push_back(clean);
-    }
-  };
-
-  char api[256];
-  snprintf(api, sizeof(api),
-           "https://www.steamgriddb.com/api/v2/grids/game/%ld?dimensions=1024x1024,512x512&types=static&mimes=image/png,image/jpeg",
-           gameId);
-  collect(api);
-  snprintf(api, sizeof(api),
-           "https://www.steamgriddb.com/api/v2/icons/game/%ld?mimes=image/png&types=static", gameId);
-  collect(api);
-
-  int saved = 0;
-  for (const auto &u : urls) {
-    if (saved >= maxCount || (cancel && cancel->load(std::memory_order_acquire))) break;
-    char out[256]; snprintf(out, sizeof(out), "%s/gicon_%d.png", outDir.c_str(), saved);
-    if (http_download(u, out, cancel)) saved++;
+#ifndef __SWITCH2__
+int griddb_fetch_icons(const std::string &key, long gameId,
+                       const std::string &outDir, size_t maxCount,
+                       std::vector<std::string> &paths, const std::atomic_bool *cancel) {
+  paths.clear();
+  std::vector<GridDbArtwork> artworks, icons;
+  int result = fetch_artworks(key, gameId, "grids", "1024x1024,512x512", artworks, cancel);
+  if (result != GRIDDB_OK && result != GRIDDB_NOT_FOUND) return result;
+  // (the icons are PNG or ICO)
+  char endpoint[128];
+  snprintf(endpoint, sizeof(endpoint),
+           "https://www.steamgriddb.com/api/v2/icons/game/%ld?types=static&mimes=image/png", gameId);
+  request_artworks(key, endpoint, icons, cancel);
+  artworks.insert(artworks.end(), icons.begin(), icons.end());
+  for (const auto &artwork : artworks) {
+    if (paths.size() >= maxCount) break;
+    const std::string path = outDir + "/icon" + std::to_string(paths.size()) + ".png";
+    result = griddb_download_image(artwork.url, path, cancel);
+    if (result == GRIDDB_CANCELLED) return result;
+    if (result == GRIDDB_OK) paths.push_back(path);
   }
-  return saved;
+  return paths.empty() ? GRIDDB_NOT_FOUND : GRIDDB_OK;
 }
+#endif
