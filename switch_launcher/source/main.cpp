@@ -213,23 +213,37 @@ static bool queryRegularFile(const std::string &path, bool &exists) {
   return errno == ENOENT;
 }
 
+#if defined(__SWITCH2__)
+static constexpr int CPU_CORES=6;
+static int allowedCpuCores() { return nx2CoreCount(); }
+#else
+static constexpr int CPU_CORES=4;
 static int allowedCpuCores() {
   u64 mask = 0;
   if (R_FAILED(svcGetInfo(&mask, InfoType_CoreMask, CUR_PROCESS_HANDLE, 0)))
     return 3;
   int cores = 0;
-  for (int core = 0; core < 4; core++)
+  for (int core = 0; core < CPU_CORES; core++)
     if (mask & (UINT64_C(1) << core)) cores++;
   return cores ? cores : 3;
 }
+#endif
 
 static bool regularFileExists(const std::string &path) {
   bool exists = false;
   return queryRegularFile(path, exists) && exists;
 }
 
+// Checked at most once a second: the settings screens ask every frame.
 static bool lsfgDllInstalled() {
-  return regularFileExists(LSFG_SHARED_DLL_FILE) || regularFileExists(LSFG_DLL_FILE);
+  static bool installed=false;
+  static Uint32 checked=0;
+  const Uint32 now=SDL_GetTicks();
+  if(!checked||now-checked>=1000){
+    installed=regularFileExists(LSFG_SHARED_DLL_FILE)||regularFileExists(LSFG_DLL_FILE);
+    checked=now?now:1;
+  }
+  return installed;
 }
 
 // A Lossless.dll in Cemu's own folder moves to the shared one, unless one is there already
@@ -3092,8 +3106,15 @@ static bool promptTextMode(const char *header, const char *initial, char *out, s
   if (guideText) swkbdConfigSetGuideText(&kbd, guideText);
   if (initial && *initial) swkbdConfigSetInitialText(&kbd, initial);
   swkbdConfigSetStringLenMax(&kbd, (u32)(outSize - 1));
-  Result rc = swkbdShow(&kbd, out, outSize);
+  // (a character takes up to three bytes, and swkbdShow ends the text behind a buffer it doesn't fit in)
+  std::vector<char> text(outSize * 3);
+  Result rc = swkbdShow(&kbd, text.data(), text.size());
   swkbdClose(&kbd);
+  size_t length = R_SUCCEEDED(rc) ? strlen(text.data()) : 0;
+  if (length >= outSize)
+    for (length = outSize - 1; length && ((unsigned char)text[length] & 0xC0) == 0x80;) length--;
+  memcpy(out, text.data(), length);
+  out[length] = 0;
   return R_SUCCEEDED(rc) && (allowEmpty || out[0]);
 }
 static bool promptText(const char *header, const char *initial, char *out, size_t outSize) {
@@ -4095,7 +4116,7 @@ static std::string optValue(const Opt &o) {
   }
   if(o.type==OT_RANGE) return rangeText(o,atoi(iniGet(o.key,o.def)));
   if(o.type==OT_STATUS)
-    return o.key&&!strcmp(o.key,"cpu-cores")?std::to_string(allowedCpuCores())+" / 4":uiText(lsfgDllInstalled()?"Installed":"Missing");
+    return o.key&&!strcmp(o.key,"cpu-cores")?std::to_string(allowedCpuCores())+" / "+std::to_string(CPU_CORES):uiText(lsfgDllInstalled()?"Installed":"Missing");
   return {};
 }
 static void optAdjust(const Opt &o, int dir) {
@@ -4120,7 +4141,7 @@ static ui::Row optionRow(const Opt &o,bool enabled=true) {
   if(o.type==OT_ACTION) row.kind=ui::Row::Opens;
   else if(o.type!=OT_STATUS) row.kind=ui::Row::Stepped;
   else {
-    const bool ok=o.key&&!strcmp(o.key,"cpu-cores")?allowedCpuCores()>=4:lsfgDllInstalled();
+    const bool ok=o.key&&!strcmp(o.key,"cpu-cores")?allowedCpuCores()>=CPU_CORES:lsfgDllInstalled();
     row.valueColor=ok?ui::GOOD:ui::WARNING;
   }
   return row;
@@ -4441,18 +4462,18 @@ static void renderMappingPrompt(const InputMapping &mapping,int index,bool relea
 static bool captureMappingInput(const InputMapping &mapping,int index,std::string &token) {
   // A tap on a hint does at once what holding its button does.
   SDL_FRect clear{},cancel{};
+  int heldSpecial=-1;
   const auto render=[&](bool releasing,const std::string &status){
     renderMappingPrompt(mapping,index,releasing,status);
     clear=g_footHits[0].first; cancel=g_footHits[1].first;
     g_footHits.clear();
-    waitForNextUiFrame();
+    waitForNextUiFrame(heldSpecial>=0);   // (while + or - is held, for the time)
   };
   while (mappingInputHeld()) {
     if (!beginUiFrame()) return false;
     SDL_Event event; while (pollUiEvent(event)) { int x=0,y=0; if(touchFeed(event,&x,&y)==TOUCH_TAP&&ui::Contains(cancel,(float)x,(float)y)) return false; }
     render(true,{});
   }
-  int heldSpecial=-1;
   Uint32 heldSince=0;
   for (;;) {
     if (!beginUiFrame()) return false;
@@ -4520,7 +4541,8 @@ static void runInputMappingScreen() {
       const InputMapping &mapping=C_inputMappings[sel];
       if (input.kind==RowInput::Back) return;
       if (input.kind==RowInput::Button&&input.value==BTN_Y) {
-        iniSet(mapping.key,mapping.def);
+        if(g_active==&g_global) iniSet(mapping.key,mapping.def);
+        else storeRemove(g_game,mapping.key);
         toastStatic("Setting reset to default");
       } else if (input.kind==RowInput::Choose) {
         std::string token;
@@ -5108,23 +5130,14 @@ static std::string readAccountLabel(const std::string &path) {
 static std::vector<ImportedOnlineAccount> scanOnlineAccounts() {
   const std::string root = std::string(DATA_DIR) + "/mlc01/usr/save/system/act";
   std::vector<ImportedOnlineAccount> accounts;
-  DIR *dir = opendir(root.c_str());
-  if (!dir)
-    return accounts;
-  while (dirent *entry = readdir(dir)) {
+  std::vector<FolderEntry> entries;
+  ListFolder(root, entries);
+  for (const FolderEntry &entry : entries) {
     uint32_t persistentId = 0;
-    if (!parsePersistentId(entry->d_name, persistentId))
-      continue;
-    const std::string folder = root + "/" + entry->d_name;
-    const std::string accountFile = folder + "/account.dat";
-    struct stat folderStat{}, fileStat{};
-    if (lstat(folder.c_str(), &folderStat) != 0 || !S_ISDIR(folderStat.st_mode) ||
-        S_ISLNK(folderStat.st_mode) || lstat(accountFile.c_str(), &fileStat) != 0 ||
-        !S_ISREG(fileStat.st_mode) || S_ISLNK(fileStat.st_mode))
-      continue;
-    accounts.push_back({persistentId, readAccountLabel(accountFile)});
+    const std::string file = root + "/" + entry.name + "/account.dat";
+    if (entry.folder && parsePersistentId(entry.name.c_str(), persistentId) && regularFileExists(file))
+      accounts.push_back({persistentId, readAccountLabel(file)});
   }
-  closedir(dir);
   std::sort(accounts.begin(), accounts.end(), [](const auto &left, const auto &right) {
     return left.persistentId < right.persistentId;
   });
@@ -5140,22 +5153,9 @@ static const char *credentialState(const std::string &path, off_t expectedSize) 
 }
 
 static bool directoryHasFiles(const std::string &path) {
-  DIR *dir = opendir(path.c_str());
-  if (!dir)
-    return false;
-  bool found = false;
-  while (dirent *entry = readdir(dir)) {
-    if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, ".."))
-      continue;
-    struct stat st{};
-    const std::string child = path + "/" + entry->d_name;
-    if (lstat(child.c_str(), &st) == 0 && S_ISREG(st.st_mode) && !S_ISLNK(st.st_mode)) {
-      found = true;
-      break;
-    }
-  }
-  closedir(dir);
-  return found;
+  std::vector<FolderEntry> entries;
+  ListFolder(path, entries);
+  return std::any_of(entries.begin(), entries.end(), [](const FolderEntry &entry) { return entry.file; });
 }
 
 static void onlineSettingsScreen() {
@@ -5189,19 +5189,23 @@ static void onlineSettingsScreen() {
     return item;
   };
   const std::string certificates = std::string(DATA_DIR) + "/mlc01/sys/title/0005001b/10054000/content";
+  const char *otp = credentialState(std::string(DATA_DIR) + "/otp.bin", 1024);
+  const char *seeprom = credentialState(std::string(DATA_DIR) + "/seeprom.bin", 512);
+  const char *store = directoryHasFiles(certificates + "/ccerts") && directoryHasFiles(certificates + "/scerts") ? "Ready" : "Missing / incomplete";
   const std::string networkServices = std::string(DATA_DIR) + "/network_services.xml";
   const auto customService = [&] {
     struct stat st{};
     return lstat(networkServices.c_str(), &st) == 0 && S_ISREG(st.st_mode) && !S_ISLNK(st.st_mode);
   };
+  const bool custom = customService();
   const auto credential = [&](int index) {
     static const char *labels[] = {"Selected account.dat", "otp.bin (1024 bytes)", "seeprom.bin (512 bytes)", "Wii U certificate store", "Custom service XML"};
     const char *state = "Missing";
     if (index == 0 && accountIndex() >= 0) state = "Ready";
-    else if (index == 1) state = credentialState(std::string(DATA_DIR) + "/otp.bin", 1024);
-    else if (index == 2) state = credentialState(std::string(DATA_DIR) + "/seeprom.bin", 512);
-    else if (index == 3) state = directoryHasFiles(certificates + "/ccerts") && directoryHasFiles(certificates + "/scerts") ? "Ready" : "Missing / incomplete";
-    else if (index == 4 && customService()) state = "Ready";
+    else if (index == 1) state = otp;
+    else if (index == 2) state = seeprom;
+    else if (index == 3) state = store;
+    else if (index == 4 && custom) state = "Ready";
     ui::Row item;
     item.label = tr(labels[index]);
     item.value = tr(state);
@@ -6551,16 +6555,17 @@ static void clearShaderCaches(const Game &g) {
   }
 
   static const char *formats[] = {
+#if defined(__SWITCH2__)
+    "/cache/shaderCache/driver/vk-nx2/%016llx.bin",
+    "/cache/shaderCache/driver/drako3d/%016llx",
+#else
     "/cache/shaderCache/driver/vk/%016llx.bin",
     "/cache/shaderCache/driver/deko3d/%016llx",
-    "/cache/shaderCache/driver/deko3d/v1",
+#endif
     "/cache/shaderCache/precompiled/%016llx_spirv.bin",
     "/cache/shaderCache/precompiled/%016llx_gl.bin",
-    "/cache/shaderCache/precompiled/%016llx_air.bin",
     "/cache/shaderCache/transferable/%016llx_shaders.bin",
-    "/cache/shaderCache/transferable/%016llx_mtlshaders.bin",
     "/cache/shaderCache/transferable/%016llx_vkpipeline.bin",
-    "/cache/shaderCache/transferable/%016llx_mtlpipeline.bin",
   };
   std::vector<std::string> paths;
   for (const char *format : formats) {
@@ -6738,7 +6743,8 @@ static int perGameMenu(Game &g) {
             runSettingsRoot(g.title.c_str());
             g_active=&g_global;
             mkdir(GAMECFG_DIR,0777);
-            storeSave(g_game, gp.c_str());
+            if(g_game.kv.empty()) remove(gp.c_str());
+            else storeSave(g_game, gp.c_str());
             g.hasCfg = !g_game.kv.empty();
           }
           else if(sel==MENU_PACKS){
