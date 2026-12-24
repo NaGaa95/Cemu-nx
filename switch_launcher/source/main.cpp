@@ -7370,11 +7370,22 @@ static void cleanupLauncher() {
   g_romfsReady = false;
 }
 
+// (SDL has no message boxes on the Switch.)
 static int startupFailure(const char *message) {
-  if (g_sdlReady)
-    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Cemu Launcher", message, g_win);
   cleanupLauncher();
-  return 1;
+  consoleInit(nullptr);
+  printf("Cemu could not start.\n\n%s\n\nPress A to exit.",message);
+  consoleUpdate(nullptr);
+  PadState pad;
+  padConfigureInput(1,HidNpadStyleSet_NpadStandard);
+  padInitializeDefault(&pad);
+  while(appletMainLoop()){
+    padUpdate(&pad);
+    if(padGetButtonsDown(&pad)&HidNpadButton_A) break;
+    svcSleepThread(16'000'000);
+  }
+  consoleExit(nullptr);
+  return 0;
 }
 
 static bool isAppletMode() {
@@ -7521,7 +7532,21 @@ static bool writeLaunchHandoff(const std::vector<CemuKV> &settings,const std::st
   return writeAtomicText(LAUNCH_HANDOFF,handoff);
 }
 
+// Closed from the HOME Menu, a program ends where it is, with settings that aren't saved yet. With the lock, appletMainLoop()
+// says so and the console waits for main() to return.
+struct ExitLock {
+  ExitLock(){ appletLockExit(); }
+  ~ExitLock(){
+#ifdef __SWITCH2__
+    nx2ExitReleaseLockLast();
+#else
+    appletUnlockExit();
+#endif
+  }
+};
+
 int main(int argc, char **argv){
+  const ExitLock exitLock;
 #if defined(__SWITCH2__)
   nx2DisplayInit();
 #endif
@@ -7536,7 +7561,7 @@ int main(int argc, char **argv){
   }
   std::string updateRecoveryError;
   const bool updateRecoveryOk=LauncherUpdate_RecoverInstallation(g_launcherNroPath,updateRecoveryError);
-  if (R_FAILED(romfsInit())) return 1;
+  if(R_FAILED(romfsInit())) return startupFailure("Its files could not be read.");
   g_romfsReady = true;
   detectSystemLanguage();
   storeLoad(g_global,LAUNCHER_INI);
@@ -7824,13 +7849,6 @@ int main(int argc, char **argv){
   startGameScan(localGameSources(gamePaths),true);
   startInstallCleanup();
 
-  if (!cemu_hasConfiguredDiscKey("sdmc:/switch/cemu/keys.txt"))
-    modalMessageStatic("Disc key required", {
-      "Cemu/keys.txt does not contain a Wii U disc key.",
-      "WUX games cannot be decrypted until a valid key is added.",
-      "",
-      "Add the key to sdmc:/switch/cemu/keys.txt." });
-
   int sel=0, top=0, rows=1;
   bool running=true, launch=false,userExit=false;
   std::string launchKey;
@@ -7887,7 +7905,7 @@ int main(int argc, char **argv){
   bool forwarderPending=forwarderRequested&&!forwarderMatched;
   const Uint32 forwarderDeadline=forwarderPending?SDL_GetTicks()+10000:0;
   std::vector<std::string> pendingMountedSources;
-  bool keepLibrarySelection=false;
+  bool keepLibrarySelection=false,discKeyChecked=false;
   auto changeLibraryTab=[&](int tab){
     selectLibraryTab(tab,sel);
     keepLibrarySelection=true; top=0;
@@ -7932,7 +7950,8 @@ int main(int argc, char **argv){
     drawLibrary(sel,sel/(layout.cols*layout.rows)*layout.rows);
   });
 
-  while(running && beginUiFrame()){
+libraryLoop:
+  while(running&&beginUiFrame()){
     if(g_libraryScan){
       std::string selectedKey;
       if(keepLibrarySelection&&sel>=0&&sel<(int)g_visibleGames.size())
@@ -8148,6 +8167,19 @@ int main(int argc, char **argv){
     top=count?(sel/(layout.cols*layout.rows))*layout.rows:0;
     pollUpdateNotification();
     g_libraryStoragePending=!storageIntegrated||storageRefreshPending||!pendingMountedSources.empty();
+    if(!discKeyChecked&&!g_libraryScan&&!g_libraryStoragePending){
+      discKeyChecked=true;
+      const auto encrypted=[](const Game &game){
+        const char *extension=strrchr(game.file.c_str(),'.');
+        return !game.titleId&&extension&&(!strcasecmp(extension,".wud")||!strcasecmp(extension,".wux")||!strcasecmp(extension,".iso"));
+      };
+      if(std::any_of(g_games.begin(),g_games.end(),encrypted)&&!cemu_hasConfiguredDiscKey("sdmc:/switch/cemu/keys.txt"))
+        modalMessageStatic("Disc key required", {
+          "Cemu/keys.txt does not contain a Wii U disc key.",
+          "WUX games cannot be decrypted until a valid key is added.",
+          "",
+          "Add the key to sdmc:/switch/cemu/keys.txt." });
+    }
     renderGrid(sel,top);
     waitForNextUiFrame(g_libraryScan!=nullptr||g_libraryStoragePending);
   }
@@ -8167,6 +8199,7 @@ int main(int argc, char **argv){
       svcSleepThread(16000000);
     }
   }
+  const bool interrupted=g_libraryScan||!storageIntegrated||storageRefreshPending||!pendingMountedSources.empty();
   storageInitCancel=true;
   if(storageInitWorker.joinable()) storageInitWorker.join();
   stopGameScan();
@@ -8230,6 +8263,19 @@ int main(int argc, char **argv){
         });
       }
     }
+  } else if(launch) modalMessageStatic("Launch failed",{"This loader cannot start another program: open Cemu from the Homebrew Menu."});
+  if(launch&&!willChain&&!forwarderRequested&&!g_exitRequested){
+    launch=false;
+    running=true;
+    storageInitCancel=false;
+#if defined(__SWITCH2__)
+    g_gameShareRequested=false;
+#endif
+    if(interrupted){
+      storageMountPending=true;
+      rescanLibrary();
+    }
+    goto libraryLoop;
   }
 
   cleanupLauncher();
