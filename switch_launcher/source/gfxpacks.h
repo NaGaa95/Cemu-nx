@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include <string>
 #include <vector>
 #include <cstdint>
@@ -22,6 +23,6 @@ struct GfxPack {
 enum { GFX_OK = 0, GFX_UPTODATE, GFX_NET_FAIL, GFX_EXTRACT_FAIL };
 
 // Downloads replace the managed downloadedGraphicPacks directory.
-int gfxpacks_downloadLatest(const std::string &graphicPacksDir);
+int gfxpacks_downloadLatest(const std::string &graphicPacksDir, const std::atomic_bool &cancel);
 
 std::vector<GfxPack> gfxpacks_enumerate(const std::string &graphicPacksDir);

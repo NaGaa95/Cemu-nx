@@ -1,9 +1,10 @@
 #include "gfxpacks.h"
 
+#include "file_ops.h"
+
 #include <curl/curl.h>
 #include <zlib.h>
 
-#include <dirent.h>
 #include <sys/stat.h>
 #include <cerrno>
 #include <cctype>
@@ -13,6 +14,7 @@
 #include <algorithm>
 #include <limits>
 #include <string_view>
+#include <unordered_set>
 
 static constexpr size_t GFX_MAX_BODY = 128u * 1024 * 1024;
 static constexpr size_t GFX_MAX_ENTRY = 128u * 1024 * 1024;
@@ -28,9 +30,10 @@ static size_t gfx_write_cb(void *p, size_t sz, size_t n, void *u) {
   b->data.append((char *)p, add);
   return add;
 }
-// CURL success does not imply HTTP success.
-static bool gfx_http_get(const std::string &url, std::string &out, long *code) {
-  if (code) *code = 0;
+static int gfx_progress_cb(void *cancel, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
+  return ((const std::atomic_bool *)cancel)->load() ? 1 : 0;
+}
+static bool gfx_http_get(const std::string &url, std::string &out, const std::atomic_bool &cancel) {
   CURL *c = curl_easy_init();
   if (!c) return false;
   DlBuf b;
@@ -46,13 +49,16 @@ static bool gfx_http_get(const std::string &url, std::string &out, long *code) {
   curl_easy_setopt(c, CURLOPT_PROTOCOLS, CURLPROTO_HTTPS);
   curl_easy_setopt(c, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTPS);
 #endif
-  curl_easy_setopt(c, CURLOPT_TIMEOUT, 120L);
+  curl_easy_setopt(c, CURLOPT_FAILONERROR, 1L);
+  curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, 15L);
+  curl_easy_setopt(c, CURLOPT_LOW_SPEED_LIMIT, 1024L);
+  curl_easy_setopt(c, CURLOPT_LOW_SPEED_TIME, 30L);
+  curl_easy_setopt(c, CURLOPT_NOPROGRESS, 0L);
+  curl_easy_setopt(c, CURLOPT_XFERINFOFUNCTION, gfx_progress_cb);
+  curl_easy_setopt(c, CURLOPT_XFERINFODATA, &cancel);
   curl_easy_setopt(c, CURLOPT_MAXFILESIZE_LARGE, (curl_off_t)GFX_MAX_BODY);
   curl_easy_setopt(c, CURLOPT_USERAGENT, "Cemu-Launcher/" CEMU_SWITCH_VERSION);
   CURLcode rc = curl_easy_perform(c);
-  long hc = 0;
-  curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &hc);
-  if (code) *code = hc;
   curl_easy_cleanup(c);
   out.swap(b.data);
   return rc == CURLE_OK;
@@ -81,20 +87,8 @@ static bool makeDir(const std::string &path) {
   return stat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
 }
 
-static bool mkdirs(const std::string &path, bool includeLeaf) {
-  size_t end = includeLeaf ? path.size() : path.find_last_of('/');
-  if (end == std::string::npos) return true;
-  for (size_t i = 1; i <= end; i++) {
-    if (i != end && path[i] != '/') continue;
-    std::string sub = path.substr(0, i);
-    if (!sub.empty() && !makeDir(sub)) return false;
-  }
-  return true;
-}
-
 static bool inflateToFile(const uint8_t *src, uint32_t csize, uint32_t usize, uint32_t expectedCrc,
                           uint16_t method, const std::string &outPath) {
-  if (!mkdirs(outPath, false)) return false;
   FILE *f = fopen(outPath.c_str(), "wb");
   if (!f) return false;
   bool ok = true;
@@ -166,7 +160,14 @@ static bool isSafeZipPath(const std::string &name) {
   return true;
 }
 
-static bool unzipMem(const uint8_t *zip, size_t zsize, const std::string &destDir) {
+// made: the folders that are known to be there
+static bool makeFolders(const std::string &path, std::unordered_set<std::string> &made) {
+  if (!made.insert(path).second) return true;
+  const size_t slash = path.find_last_of('/');
+  return (slash == std::string::npos || path[slash - 1] == ':' || makeFolders(path.substr(0, slash), made)) && makeDir(path);
+}
+
+static bool unzipMem(const uint8_t *zip, size_t zsize, const std::string &destDir, const std::atomic_bool &cancel) {
   if (zsize < 22) return false;
   size_t eocd = std::string::npos;
   for (size_t i = zsize - 22 + 1; i-- > 0;) {
@@ -188,8 +189,9 @@ static bool unzipMem(const uint8_t *zip, size_t zsize, const std::string &destDi
   const size_t cdEnd = (size_t)cdOff + cdSize;
   size_t extracted = 0;
   size_t fileCount = 0;
+  std::unordered_set<std::string> folders{destDir};
   for (size_t n = 0; n < total; n++) {
-    if (p > cdEnd || 46 > cdEnd - p || rd32(zip + p) != 0x02014b50) return false;
+    if (cancel || p > cdEnd || 46 > cdEnd - p || rd32(zip + p) != 0x02014b50) return false;
     uint16_t flags = rd16(zip + p + 8);
     uint16_t method = rd16(zip + p + 10);
     uint32_t expectedCrc = rd32(zip + p + 16);
@@ -205,10 +207,9 @@ static bool unzipMem(const uint8_t *zip, size_t zsize, const std::string &destDi
     p += recordSize;
     if (!isSafeZipPath(name) || (flags & 1) != 0 || (method != 0 && method != 8)) return false;
     std::string outPath = destDir + "/" + name;
-    if (name.back() == '/') {
-      if (!mkdirs(outPath, true)) return false;
-      continue;
-    }
+    const bool folder = outPath.back() == '/';
+    if (!makeFolders(outPath.substr(0, outPath.find_last_of('/')), folders)) return false;
+    if (folder) continue;
     if (usize > GFX_MAX_ENTRY || usize > GFX_MAX_EXTRACTED - extracted) return false;
     if (lho > zsize || 30 > zsize - lho || rd32(zip + lho) != 0x04034b50) return false;
     if ((rd16(zip + lho + 6) & 1) != 0 || rd16(zip + lho + 8) != method) return false;
@@ -226,77 +227,46 @@ static bool unzipMem(const uint8_t *zip, size_t zsize, const std::string &destDi
   return p == cdEnd && fileCount != 0;
 }
 
-static void rmrf(const std::string &path) {
-  DIR *d = opendir(path.c_str());
-  if (d) {
-    struct dirent *e;
-    while ((e = readdir(d))) {
-      if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
-      std::string c = path + "/" + e->d_name;
-      struct stat st;
-      if (stat(c.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) rmrf(c);
-      else remove(c.c_str());
-    }
-    closedir(d);
-  }
-  rmdir(path.c_str());
-}
-
-int gfxpacks_downloadLatest(const std::string &graphicPacksDir) {
+int gfxpacks_downloadLatest(const std::string &graphicPacksDir, const std::atomic_bool &cancel) {
   std::string resp;
-  long code = 0;
-  if (!gfx_http_get("https://api.github.com/repos/cemu-project/cemu_graphic_packs/releases/latest", resp, &code) || code < 200 || code >= 300)
+  if (!gfx_http_get("https://api.github.com/repos/cemu-project/cemu_graphic_packs/releases/latest", resp, cancel))
     return GFX_NET_FAIL;
-  std::string version = json_str(resp, "\"tag_name\":\"");
-  std::string url = json_str(resp, "\"browser_download_url\":\"");
+  const std::string version = json_str(resp, "\"tag_name\":\"");
+  const std::string url = json_str(resp, "\"browser_download_url\":\"");
   if (url.empty()) return GFX_NET_FAIL;
 
-  std::string dlDir = graphicPacksDir + "/downloadedGraphicPacks";
-  std::string tmpDir = dlDir + ".tmp";
-  std::string oldDir = dlDir + ".old";
-  std::string verFile = dlDir + "/version.txt";
+  const std::string dlDir = graphicPacksDir + "/downloadedGraphicPacks";
+  const std::string tmpDir = dlDir + ".tmp", oldDir = dlDir + ".old";
   struct stat st{};
-  if (stat(dlDir.c_str(), &st) != 0 && stat(oldDir.c_str(), &st) == 0)
-    rename(oldDir.c_str(), dlDir.c_str());
-  if (!version.empty()) {
-    FILE *vf = fopen(verFile.c_str(), "r");
-    if (vf) { char cur[128] = {0}; if (fgets(cur, sizeof(cur), vf)) { std::string c = cur; while (!c.empty() && (c.back() == '\n' || c.back() == '\r')) c.pop_back(); if (c == version) { fclose(vf); return GFX_UPTODATE; } } fclose(vf); }
+  if (stat(dlDir.c_str(), &st) != 0) rename(oldDir.c_str(), dlDir.c_str());
+  if (FILE *file = fopen((dlDir + "/version.txt").c_str(), "r")) {
+    char line[128] = {0};
+    const bool read = fgets(line, sizeof(line), file) != nullptr;
+    fclose(file);
+    line[strcspn(line, "\r\n")] = 0;
+    if (read && !version.empty() && version == line) return GFX_UPTODATE;
   }
 
   std::string zip;
-  if (!gfx_http_get(url, zip, &code) || code < 200 || code >= 300 || zip.size() < 64)
-    return GFX_NET_FAIL;
-
-  rmrf(tmpDir);
-  if (!mkdirs(graphicPacksDir, true) || !makeDir(tmpDir) ||
-      !unzipMem((const uint8_t *)zip.data(), zip.size(), tmpDir)) {
-    rmrf(tmpDir);
-    return GFX_EXTRACT_FAIL;
+  if (!gfx_http_get(url, zip, cancel)) return GFX_NET_FAIL;
+  bool ok = RemoveTree(tmpDir) && makeDir(graphicPacksDir) && makeDir(tmpDir) &&
+            unzipMem((const uint8_t *)zip.data(), zip.size(), tmpDir, cancel);
+  if (ok) {
+    FILE *file = fopen((tmpDir + "/version.txt").c_str(), "w");
+    ok = file && fprintf(file, "%s\n", version.c_str()) >= 0;
+    if (file && fclose(file) != 0) ok = false;
   }
-
-  if (!version.empty()) {
-    FILE *vf = fopen((tmpDir + "/version.txt").c_str(), "w");
-    bool wroteVersion = vf && fprintf(vf, "%s\n", version.c_str()) >= 0;
-    if (vf && fclose(vf) != 0) wroteVersion = false;
-    if (!wroteVersion) {
-      rmrf(tmpDir);
-      return GFX_EXTRACT_FAIL;
+  if (ok) {
+    ok = RemoveTree(oldDir);
+    const bool replaces = ok && stat(dlDir.c_str(), &st) == 0;
+    ok = ok && (!replaces || rename(dlDir.c_str(), oldDir.c_str()) == 0);
+    if (ok && rename(tmpDir.c_str(), dlDir.c_str()) != 0) {
+      if (replaces) rename(oldDir.c_str(), dlDir.c_str());
+      ok = false;
     }
   }
-
-  rmrf(oldDir);
-  bool hadOld = stat(dlDir.c_str(), &st) == 0;
-  if (hadOld && rename(dlDir.c_str(), oldDir.c_str()) != 0) {
-    rmrf(tmpDir);
-    return GFX_EXTRACT_FAIL;
-  }
-  if (rename(tmpDir.c_str(), dlDir.c_str()) != 0) {
-    if (hadOld) rename(oldDir.c_str(), dlDir.c_str());
-    rmrf(tmpDir);
-    return GFX_EXTRACT_FAIL;
-  }
-  rmrf(oldDir);
-  return GFX_OK;
+  RemoveTree(ok ? oldDir : tmpDir);
+  return ok ? GFX_OK : GFX_EXTRACT_FAIL;
 }
 
 static void parseRules(const std::string &content, GfxPack &p) {
@@ -356,33 +326,28 @@ static void parseRules(const std::string &content, GfxPack &p) {
 }
 
 static void scanDir(const std::string &dir, std::vector<GfxPack> &out) {
-  std::string rules = dir + "/rules.txt";
-  struct stat st;
-  if (stat(rules.c_str(), &st) == 0) {
-    FILE *f = fopen(rules.c_str(), "rb");
-    if (f) {
-      std::string content;
-      char buf[4096]; size_t n;
-      while ((n = fread(buf, 1, sizeof(buf), f)) > 0) content.append(buf, n);
+  std::vector<FolderEntry> entries;
+  ListFolder(dir, entries);
+  const auto rules = std::find_if(entries.begin(), entries.end(), [](const FolderEntry &entry) { return entry.file && entry.name == "rules.txt"; });
+  if (rules != entries.end()) {
+    std::string content((size_t)rules->size, '\0');
+    GfxPack p;
+    p.rulesRel = dir + "/rules.txt";
+    if (FILE *f = fopen(p.rulesRel.c_str(), "rb")) {
+      content.resize(fread(content.data(), 1, content.size(), f));
       fclose(f);
-      GfxPack p;
       parseRules(content, p);
       if (p.name.empty()) p.name = dir.substr(dir.find_last_of('/') + 1);
       if (p.path.empty()) p.path = p.name; // Keep ungrouped packs visible.
-      p.rulesRel = rules;
       out.push_back(std::move(p));
       return;
     }
   }
-  DIR *d = opendir(dir.c_str());
-  if (!d) return;
-  struct dirent *e;
-  while ((e = readdir(d))) {
-    if (e->d_name[0] == '.') continue;
-    std::string c = dir + "/" + e->d_name;
-    if (stat(c.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) scanDir(c, out);
+  for (const FolderEntry &entry : entries) {
+    // (not a download that was cut off, or the packs before it)
+    if (entry.folder && entry.name[0] != '.' && entry.name != "downloadedGraphicPacks.tmp" && entry.name != "downloadedGraphicPacks.old")
+      scanDir(dir + "/" + entry.name, out);
   }
-  closedir(d);
 }
 
 std::vector<GfxPack> gfxpacks_enumerate(const std::string &graphicPacksDir) {

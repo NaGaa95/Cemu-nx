@@ -1,4 +1,5 @@
 #include "shader_packs.h"
+#include "file_ops.h"
 
 #include <switch.h>
 #include <curl/curl.h>
@@ -17,6 +18,7 @@
 #include <set>
 #include <string_view>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <unistd.h>
 
 // The precompiled native shaders: uam's for deko3d on the Switch, UAM2's for drako3d on the Switch 2.
@@ -40,7 +42,13 @@ constexpr char nativeArchives[] = "https://github.com/NaGaa95/Cemu-nx/releases/d
 constexpr uint64_t maxArchive = 4ULL * 1024 * 1024 * 1024 - 1;
 constexpr uint64_t maxCache = 1024ULL * 1024 * 1024;
 constexpr uint64_t maxExtracted = 8ULL * 1024 * 1024 * 1024;
+constexpr char noRoom[] = "The destination does not have enough free space.";
 using File = std::unique_ptr<FILE, decltype(&std::fclose)>;
+
+bool HasRoom(const std::string &path, uint64_t bytes) {
+  struct statvfs info{};
+  return statvfs(path.c_str(), &info) != 0 || !info.f_frsize || uint64_t(info.f_bavail) * info.f_frsize >= bytes;
+}
 
 uint16_t Read16(const uint8_t *p) { return p[0] | (uint16_t(p[1]) << 8); }
 uint32_t Read32(const uint8_t *p) { return Read16(p) | (uint32_t(Read16(p + 2)) << 16); }
@@ -94,26 +102,12 @@ bool ValidCache(const std::string &path, uint64_t title, bool pipeline) {
   return ValidFileCache(path, expected, pipeline ? expected : 2);
 }
 
+// path: below a device's root
 bool MakeDirectories(const std::string &path) {
-  if (path.empty()) { errno = EINVAL; return false; }
-  size_t start = 1;
-  if (const size_t mount = path.find(":/"); mount != std::string::npos)
-    start = mount + 2;
-  for (size_t end = start; end <= path.size(); ++end) {
-    if (end != path.size() && path[end] != '/') continue;
-    const auto part = path.substr(0, end);
-    struct stat st{};
-    if (stat(part.c_str(), &st) == 0) {
-      if (S_ISDIR(st.st_mode)) continue;
-      errno = ENOTDIR;
-      return false;
-    }
-    if (errno != ENOENT) return false;
-    if (mkdir(part.c_str(), 0777) == 0) continue;
-    if (errno != EEXIST || stat(part.c_str(), &st) != 0) return false;
-    if (!S_ISDIR(st.st_mode)) { errno = ENOTDIR; return false; }
-  }
-  return true;
+  for (size_t slash = path.find('/', path.find(":/") + 2); slash != std::string::npos; slash = path.find('/', slash + 1))
+    mkdir(path.substr(0, slash).c_str(), 0777);
+  struct stat st{};
+  return mkdir(path.c_str(), 0777) == 0 || (errno == EEXIST && stat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode));
 }
 
 struct Staging {
@@ -150,37 +144,44 @@ struct Staging {
 struct Transfer {
   FILE *file = nullptr;
   std::string *body = nullptr;
-  uint64_t written = 0;
   uint64_t limit = 0;
   const std::atomic_bool *cancel = nullptr;
   Progress *progress = nullptr;
+  std::string folder;   // of the file
+  unsigned space = 1;   // how many times its size is needed there
+  uint64_t start = 0, written = 0;
+  bool full = false, writeFailed = false;
 };
 
 size_t WriteDownload(void *data, size_t size, size_t count, void *context) {
   auto &transfer = *static_cast<Transfer *>(context);
-  if (transfer.cancel->load() || (count && size > SIZE_MAX / count)) return 0;
   const size_t bytes = size * count;
-  if (bytes > transfer.limit - transfer.written) return 0;
-  if (transfer.file) {
-    if (fwrite(data, 1, bytes, transfer.file) != bytes) return 0;
-  } else transfer.body->append(static_cast<const char *>(data), bytes);
+  if (transfer.cancel->load() || bytes > transfer.limit - transfer.written) return 0;
+  if (!transfer.file) transfer.body->append(static_cast<const char *>(data), bytes);
+  else if (fwrite(data, 1, bytes, transfer.file) != bytes) { transfer.writeFailed = true; return 0; }
   transfer.written += bytes;
   return bytes;
 }
 
-int DownloadProgress(void *context, curl_off_t total, curl_off_t current, curl_off_t, curl_off_t) {
+int DownloadProgress(void *context, curl_off_t total, curl_off_t, curl_off_t, curl_off_t) {
   auto &transfer = *static_cast<Transfer *>(context);
   if (transfer.progress) {
-    transfer.progress->total = total > 0 ? uint64_t(total) : 0;
-    transfer.progress->current = current > 0 ? uint64_t(current) : 0;
+    transfer.progress->current = transfer.written;
+    if (total > 0 && transfer.progress->total != transfer.start + uint64_t(total)) {
+      transfer.progress->total = transfer.start + uint64_t(total);
+      transfer.full = !HasRoom(transfer.folder, uint64_t(total) * transfer.space);
+    }
   }
-  return transfer.cancel->load() ? 1 : 0;
+  return transfer.full || transfer.cancel->load() ? 1 : 0;
 }
 
-bool Download(const std::string &url, Transfer &transfer, std::string &error) {
-  if (transfer.cancel->load()) return false;
+enum class Attempt { Complete, Interrupted, Failed };   // Interrupted: worth another one
+
+// One attempt to get what is missing.
+Attempt Fetch(const std::string &url, Transfer &transfer, std::string &error) {
   CURL *curl = curl_easy_init();
-  if (!curl) { error = "Could not start the download."; return false; }
+  if (!curl) { error = "Could not start the download."; return Attempt::Failed; }
+  transfer.start = transfer.written;
   char message[CURL_ERROR_SIZE]{};
   curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
   curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
@@ -194,9 +195,10 @@ bool Download(const std::string &url, Transfer &transfer, std::string &error) {
 #endif
   curl_easy_setopt(curl, CURLOPT_USERAGENT, "Cemu-Launcher/" CEMU_SWITCH_VERSION);
   curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 15L);
-  curl_easy_setopt(curl, CURLOPT_TIMEOUT, 1800L);
   curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1024L);
-  curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 60L);
+  curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 30L);
+  curl_easy_setopt(curl, CURLOPT_FAILONERROR, 1L);
+  curl_easy_setopt(curl, CURLOPT_RESUME_FROM_LARGE, static_cast<curl_off_t>(transfer.start));
   curl_easy_setopt(curl, CURLOPT_MAXFILESIZE_LARGE, static_cast<curl_off_t>(transfer.limit));
   curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, WriteDownload);
   curl_easy_setopt(curl, CURLOPT_WRITEDATA, &transfer);
@@ -208,26 +210,54 @@ bool Download(const std::string &url, Transfer &transfer, std::string &error) {
   long response = 0;
   curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &response);
   curl_easy_cleanup(curl);
-  if (transfer.cancel->load()) return false;
-  if (result != CURLE_OK || response < 200 || response >= 300) {
-    error = message[0] ? message : "Could not download the shader pack.";
-    return false;
+  if (result == CURLE_OK) return Attempt::Complete;
+  error = transfer.full ? noRoom : transfer.writeFailed ? "Could not write the download to storage." :
+          message[0] ? message : "Could not download the shader pack.";
+  if (transfer.full || transfer.writeFailed || transfer.cancel->load()) return Attempt::Failed;
+  if (result == CURLE_RANGE_ERROR || response == 416) {   // (the server only gives the whole file)
+    if (transfer.file) rewind(transfer.file);
+    transfer.written = 0;
+    return Attempt::Interrupted;
   }
-  return true;
+  const bool refused = result == CURLE_HTTP_RETURNED_ERROR && response < 500 && response != 408 && response != 429;
+  return refused || result == CURLE_PEER_FAILED_VERIFICATION || result == CURLE_FILESIZE_EXCEEDED ? Attempt::Failed : Attempt::Interrupted;
 }
 
-bool DownloadFile(const std::string &url, const std::string &path, uint64_t limit,
+bool Download(const std::string &url, Transfer &transfer, std::string &error) {
+  for (int inVain = 0;;) {
+    const uint64_t before = transfer.written;
+    const Attempt attempt = Fetch(url, transfer, error);
+    if (attempt != Attempt::Interrupted || !transfer.file) return attempt == Attempt::Complete;
+    inVain = transfer.written > before ? 1 : inVain + 1;
+    if (inVain >= 8) return false;
+    for (int tenths = inVain * 10; tenths > 0; --tenths) {
+      if (transfer.cancel->load()) return false;
+      svcSleepThread(100'000'000);
+    }
+  }
+}
+
+bool DownloadFile(const std::string &url, const std::string &path, uint64_t limit, unsigned space,
                   Progress &progress, const std::atomic_bool &cancel, std::string &error) {
   File file(fopen(path.c_str(), "wb"), &std::fclose);
   if (!file) { error = "Could not create the download file."; return false; }
+  setvbuf(file.get(), nullptr, _IOFBF, 1024 * 1024);   // (curl hands over 16 KiB at a time)
   progress.phase = Phase::Downloading;
   progress.current = 0;
   progress.total = 0;
-  Transfer transfer{file.get(), nullptr, 0, limit, &cancel, &progress};
+  Transfer transfer;
+  transfer.file = file.get();
+  transfer.limit = limit;
+  transfer.cancel = &cancel;
+  transfer.progress = &progress;
+  transfer.folder = path.substr(0, path.rfind('/'));
+  transfer.space = space;
   bool ok = Download(url, transfer, error);
-  if (ok) ok = fflush(file.get()) == 0 && fsync(fileno(file.get())) == 0;
-  if (fclose(file.release()) != 0) ok = false;
-  if (!ok && error.empty() && !cancel.load()) error = "Could not write the download to storage.";
+  if (ok) {
+    ok = fflush(file.get()) == 0 && fsync(fileno(file.get())) == 0;
+    if (fclose(file.release()) != 0) ok = false;
+    if (!ok) error = "Could not write the download to storage.";
+  }
   return ok;
 }
 
@@ -317,7 +347,7 @@ bool ExtractEntry(FILE *archive, uint64_t offset, uint32_t compressed, uint32_t 
 
 bool ExtractArchive(const std::string &path, Staging &staging, std::vector<Entry> &entries,
                     Progress &progress, const std::atomic_bool &cancel, std::string &error,
-                    Type type = Type::Transferable, uint64_t requestedTitle = 0) {
+                    Type type, uint64_t requestedTitle) {
   File file(fopen(path.c_str(), "rb"), &std::fclose);
   struct stat st{};
   if (!file || fstat(fileno(file.get()), &st) != 0 || st.st_size < 22) return false;
@@ -336,23 +366,30 @@ bool ExtractArchive(const std::string &path, Staging &staging, std::vector<Entry
   const uint64_t eocdOffset = length - tail.size() + end;
   if (Read16(eocd + 4) || Read16(eocd + 6) || Read16(eocd + 8) != count ||
       !count || count > 20000 || central > eocdOffset || centralSize > eocdOffset - central) return false;
+  // (read at once: the headers are small)
+  std::vector<uint8_t> directory(static_cast<size_t>(centralSize));
+  if (!ReadAt(file.get(), central, directory.data(), directory.size())) return false;
   std::set<std::string> names;
-  uint64_t cursor = central, extracted = 0;
+  uint64_t cursor = 0, extracted = 0, needed = 0;
+  for (uint64_t at = 0; at + 46 <= centralSize;) {
+    const auto *header = directory.data() + at;
+    needed += Read32(header + 24);
+    at += 46u + Read16(header + 28) + Read16(header + 30) + Read16(header + 32);
+  }
+  if (!HasRoom(path.substr(0, path.rfind('/')), needed)) { error = noRoom; return false; }
   progress.phase = Phase::Extracting;
   progress.current = 0;
   progress.total = count;
   for (unsigned i = 0; i < count && !cancel.load(); ++i) {
-    std::array<uint8_t, 46> header{};
-    if (cursor > central + centralSize || header.size() > central + centralSize - cursor ||
-        !ReadAt(file.get(), cursor, header.data(), header.size()) || Read32(header.data()) != 0x02014b50) return false;
-    const uint16_t flags = Read16(header.data() + 8), method = Read16(header.data() + 10);
-    const uint32_t compressed = Read32(header.data() + 20), size = Read32(header.data() + 24);
-    const uint16_t nameSize = Read16(header.data() + 28);
-    const uint64_t recordSize = 46u + nameSize + Read16(header.data() + 30) + Read16(header.data() + 32);
-    if (recordSize > central + centralSize - cursor || nameSize > 128 || !nameSize ||
-        (flags & 1) || (method != 0 && method != 8) || Read16(header.data() + 34)) return false;
-    std::string name(nameSize, '\0');
-    if (!ReadAt(file.get(), cursor + 46, name.data(), name.size())) return false;
+    const auto *header = directory.data() + cursor;
+    if (centralSize - cursor < 46 || Read32(header) != 0x02014b50) return false;
+    const uint16_t flags = Read16(header + 8), method = Read16(header + 10);
+    const uint32_t compressed = Read32(header + 20), size = Read32(header + 24);
+    const uint16_t nameSize = Read16(header + 28);
+    const uint64_t recordSize = 46u + nameSize + Read16(header + 30) + Read16(header + 32);
+    if (recordSize > centralSize - cursor || nameSize > 128 || !nameSize ||
+        (flags & 1) || (method != 0 && method != 8) || Read16(header + 34)) return false;
+    std::string name(reinterpret_cast<const char *>(header) + 46, nameSize);
     cursor += recordSize;
     progress.current = i + 1;
     if (name == "shaderCache/" || name == "shaderCache/transferable/") continue;
@@ -360,7 +397,7 @@ bool ExtractArchive(const std::string &path, Staging &staging, std::vector<Entry
     if (!CachePath(std::move(name), type, entry) || !names.insert(entry.name).second ||
         (requestedTitle && entry.title != requestedTitle) ||
         size > maxCache || size > maxExtracted - extracted) return false;
-    const uint64_t local = Read32(header.data() + 42);
+    const uint64_t local = Read32(header + 42);
     std::array<uint8_t, 30> localHeader{};
     if (local > central || localHeader.size() > central - local ||
         !ReadAt(file.get(), local, localHeader.data(), localHeader.size()) || Read32(localHeader.data()) != 0x04034b50 ||
@@ -368,7 +405,7 @@ bool ExtractArchive(const std::string &path, Staging &staging, std::vector<Entry
     const uint64_t offset = local + 30 + Read16(localHeader.data() + 26) + Read16(localHeader.data() + 28);
     if (offset > central || compressed > central - offset) return false;
     entry.staged = staging.Path(std::to_string(entries.size()));
-    if (!ExtractEntry(file.get(), offset, compressed, size, Read32(header.data() + 16), method, entry.staged, cancel) ||
+    if (!ExtractEntry(file.get(), offset, compressed, size, Read32(header + 16), method, entry.staged, cancel) ||
         !ValidEntry(entry)) {
       error = "The shader archive contains a damaged cache.";
       return false;
@@ -387,7 +424,7 @@ bool ExtractArchive(const std::string &path, Staging &staging, std::vector<Entry
       complete = complete && names.count(transferable + "_vkpipeline.bin");
     if (!complete) { error = "The shader archive contains an incomplete game pack."; return false; }
   }
-  return !cancel.load() && cursor == central + centralSize && !entries.empty();
+  return !cancel.load() && cursor == centralSize && !entries.empty();
 }
 
 bool InstallEntries(const std::string &cacheDir, Staging &staging, std::vector<Entry> &entries,
@@ -488,9 +525,19 @@ struct CatalogReader : rapidjson::BaseReaderHandler<rapidjson::UTF8<>, CatalogRe
 
 }
 
+void RemoveLeftovers(const std::string &cacheDir) {
+  std::vector<FolderEntry> entries;
+  ListFolder(cacheDir, entries);
+  for (const auto &entry : entries)
+    if (entry.name.compare(0, 17, ".shader-download-") == 0) RemoveTree(cacheDir + "/" + entry.name);
+}
+
 bool LoadCatalog(std::vector<Pack> &packs, std::string &error, const std::atomic_bool &cancel) {
   std::string body;
-  Transfer transfer{nullptr, &body, 0, 4 * 1024 * 1024, &cancel, nullptr};
+  Transfer transfer;
+  transfer.body = &body;
+  transfer.limit = 4 * 1024 * 1024;
+  transfer.cancel = &cancel;
   if (!Download(std::string(repository) + "catalog.json", transfer, error)) return false;
   rapidjson::MemoryStream input(body.data(), body.size());
   rapidjson::Reader reader;
@@ -538,7 +585,7 @@ bool Install(const std::string &cacheDir, const Pack *pack, Progress &progress,
       entry.pipeline = pipeline;
       entry.staged = staging.Path(filename);
       const auto url = std::string(transferableRepository) + (pipeline ? "pipelines/" : "shaders/") + filename;
-      if (!DownloadFile(url, entry.staged, maxCache, progress, cancel, error)) return false;
+      if (!DownloadFile(url, entry.staged, maxCache, 1, progress, cancel, error)) return false;
       if (!ValidCache(entry.staged, title, pipeline)) { error = "The downloaded shader cache is invalid."; return false; }
       entries.push_back(std::move(entry));
     }
@@ -549,7 +596,7 @@ bool Install(const std::string &cacheDir, const Pack *pack, Progress &progress,
     const auto url = type == Type::Transferable ? std::string(fullArchive) :
       pack ? std::string(repository) + NATIVE_PACK_DIRECTORY + pack->titleId + ".zip" :
       std::string(nativeArchives) + NATIVE_FULL_PACK;
-    if (!DownloadFile(url, path, maxArchive, progress, cancel, error)) return false;
+    if (!DownloadFile(url, path, maxArchive, 4, progress, cancel, error)) return false;
     if (!ExtractArchive(path, staging, entries, progress, cancel, error, type, title)) {
       if (error.empty() && !cancel.load()) error = "Could not extract the shader pack.";
       return false;

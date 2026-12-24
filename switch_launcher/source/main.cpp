@@ -3300,11 +3300,6 @@ static void drawStatus(const std::string &title,const std::string &detail,double
   ui::Line({x+inset,bottom-4,width-inset*2,28},extra,18,ui::SOFT,0);
 }
 
-static void drawCancelHint(bool cancelled){
-  if(cancelled) drawLauncherMark();
-  else drawFooterHints({{"B","Cancel"}});
-}
-
 // For work that keeps the launcher busy until it's done.
 static void showStatus(const std::string &title,const std::string &detail){
   drawStatus(title,detail);
@@ -4635,18 +4630,19 @@ static void runSettings(int scr, const char *ctx) {
   }
 }
 
+static int updatePercent(const LauncherUpdateSnapshot &snapshot) {
+  const uint64_t total=snapshot.release.assetSize;
+  return total?(int)std::min<uint64_t>(100,snapshot.downloaded*100/total):0;
+}
+
 static std::string launcherUpdateStatusText() {
   const LauncherUpdateSnapshot snapshot=LauncherUpdate_GetSnapshot();
   switch(snapshot.state){
     case LauncherUpdateState::Checking: return uiText("Checking...");
-    case LauncherUpdateState::UpdateAvailable: return snapshot.release.tag+" - "+uiText("Update available");
+    case LauncherUpdateState::UpdateAvailable: return snapshot.release.tag+" "+uiText("available");
     case LauncherUpdateState::UpToDate: return uiText("Up to date");
-    case LauncherUpdateState::Downloading: {
-      const uint64_t total=snapshot.total?snapshot.total:snapshot.release.assetSize;
-      const uint64_t percent=total?std::min<uint64_t>(100,snapshot.downloaded*100/total):0;
-      return uiText("Downloading")+" "+std::to_string(percent)+"%";
-    }
-    case LauncherUpdateState::ReadyToInstall: return uiText("Ready to install");
+    case LauncherUpdateState::Downloading: return uiText("Downloading")+" "+std::to_string(updatePercent(snapshot))+"%";
+    case LauncherUpdateState::ReadyToInstall:
     case LauncherUpdateState::Installing: return uiText("Installing...");
     case LauncherUpdateState::Installed: return uiText("Ready to exit");
     case LauncherUpdateState::Cancelled: return uiText("Cancelled");
@@ -5454,6 +5450,27 @@ static void requestLauncherExitAfterUpdate() {
   g_exitRequested=true;
 }
 
+static std::string updateStatusLine(const LauncherUpdateSnapshot &snapshot,bool cancelling) {
+  const std::string installed="    "+uiText("Installed:")+" "+installedReleaseTag();
+  switch(snapshot.state){
+    case LauncherUpdateState::Idle: return uiText("Ready to check for updates");
+    case LauncherUpdateState::Checking: return uiText("Checking GitHub for the latest release...");
+    case LauncherUpdateState::UpdateAvailable:
+      return uiText("Version")+" "+snapshot.release.tag+" "+uiText("available")+installed;
+    case LauncherUpdateState::UpToDate: return uiText("Up to date")+installed;
+    case LauncherUpdateState::Downloading:
+      if(cancelling) return uiText("Cancelling...");
+      if(snapshot.reconnecting) return uiText("The connection dropped. Trying again...");
+      return uiText("Downloading")+" "+snapshot.release.assetName;
+    case LauncherUpdateState::ReadyToInstall:
+    case LauncherUpdateState::Installing: return uiText("Installing...");
+    case LauncherUpdateState::Installed: return uiText("The update is installed. Start Cemu again.");
+    case LauncherUpdateState::Cancelled: return uiText("Update cancelled");
+    case LauncherUpdateState::Error: return uiText(snapshot.error.empty()?"Update failed":snapshot.error.c_str());
+  }
+  return {};
+}
+
 static void runUpdateScreen() {
   if(!g_griddbReady){
     modalMessageStatic("Update check unavailable",{
@@ -5462,13 +5479,14 @@ static void runUpdateScreen() {
     });
     return;
   }
-  LauncherUpdateSnapshot initial=LauncherUpdate_GetSnapshot();
-  if(initial.state==LauncherUpdateState::Idle)
+  const LauncherUpdateState before=LauncherUpdate_GetSnapshot().state;
+  if(before==LauncherUpdateState::Idle||before==LauncherUpdateState::UpToDate)
     LauncherUpdate_StartCheck(installedReleaseTag());
 
   const SettingsPage open;
   int scroll=0;
   bool cancelRequested=false,installedSaved=false;
+  std::optional<StayAwake> awake;
   beginScreenFx();
   for(;;){
     if(!beginUiFrame()){
@@ -5493,6 +5511,8 @@ static void runUpdateScreen() {
     const SDL_FRect panel=pagePanel();
     const float bodyX=panel.x+30,bodyY=panel.y+76,bodyWidth=panel.w-60;
     const bool downloading=snapshot.state==LauncherUpdateState::Downloading;
+    if(!downloading) awake.reset();
+    else if(!awake) awake.emplace();
     const float lineHeight=ui::LineHeight(18);
     const int visibleLines=(int)((panel.y+panel.h-(downloading?84:24)-bodyY)/lineHeight);
     const auto wrappedLines=ui::Wrap(snapshot.release.notes.empty()?uiText("Release notes will appear here."):
@@ -5530,23 +5550,9 @@ static void runUpdateScreen() {
     }
 
     snapshot=LauncherUpdate_GetSnapshot();
-    std::string status;
-    switch(snapshot.state){
-      case LauncherUpdateState::Idle: status=uiText("Ready to check for updates"); break;
-      case LauncherUpdateState::Checking: status=uiText("Checking GitHub for the latest release..."); break;
-      case LauncherUpdateState::UpdateAvailable: status="Cemu "+snapshot.release.tag+" - "+uiText("Update available"); break;
-      case LauncherUpdateState::UpToDate: status=uiText("You are up to date"); break;
-      case LauncherUpdateState::Downloading:
-        status=cancelRequested?uiText("Cancelling..."):uiText("Downloading")+" "+snapshot.release.assetName; break;
-      case LauncherUpdateState::ReadyToInstall: status=uiText("Preparing installation..."); break;
-      case LauncherUpdateState::Installing: status=uiText("Installing update..."); break;
-      case LauncherUpdateState::Installed: status=uiText("Update installed successfully - relaunch Cemu manually"); break;
-      case LauncherUpdateState::Cancelled: status=uiText("Update cancelled"); break;
-      case LauncherUpdateState::Error: status=snapshot.error.empty()?uiText("Update failed"):snapshot.error; break;
-    }
     drawPageFrame(uiText("Cemu Update"),{},uiText("Installed")+" "+installedReleaseTag());
     ui::Round(panel,22,ui::TILE);
-    ui::Line({bodyX,panel.y+20,bodyWidth,40},status,21,
+    ui::Line({bodyX,panel.y+20,bodyWidth,40},updateStatusLine(snapshot,cancelRequested),21,
       snapshot.state==LauncherUpdateState::Error?ui::WARNING:ui::BLUE,-1,true,true);
     for(int row=0;row<visibleLines&&scroll+row<(int)wrappedLines.size();row++)
       ui::Line({bodyX,bodyY+row*lineHeight,bodyWidth-20,lineHeight},wrappedLines[scroll+row],18,ui::SOFT);
@@ -5556,12 +5562,11 @@ static void runUpdateScreen() {
     }
 
     if(snapshot.state==LauncherUpdateState::Downloading){
-      const uint64_t total=snapshot.total?snapshot.total:snapshot.release.assetSize;
-      const int percent=total?(int)std::min<uint64_t>(100,snapshot.downloaded*100/total):0;
+      const uint64_t total=snapshot.release.assetSize;
       const float barY=panel.y+panel.h-34;
       ui::Progress({bodyX,barY,bodyWidth,12},total?(double)snapshot.downloaded/total:0.0);
       char progress[96];
-      snprintf(progress,sizeof(progress),"%d%%  -  %.1f / %.1f MiB",percent,
+      snprintf(progress,sizeof(progress),"%d%%  -  %.1f / %.1f MiB",updatePercent(snapshot),
         snapshot.downloaded/(1024.0*1024.0),total/(1024.0*1024.0));
       ui::Line({bodyX,barY-36,bodyWidth,28},progress,18,ui::SOFT,0);
       drawFooterHints({{"B","Cancel"}});
@@ -5855,9 +5860,10 @@ static void downloadAllCovers() {
   struct CoverJob { std::string gameKey,title,cover,background; long id=0; };
   struct ArtworkResult { std::string gameKey; long id=0; bool cover=false,background=false,backgroundMissing=false; };
   std::vector<CoverJob> pending;
+  const auto covers=listFileNames(COVERS_DIR);
   for(const Game &game:g_games){
-    const bool cover=!regularFileExists(coverPath(game));
-    const bool background=!regularFileExists(backgroundPath(game))&&
+    const bool cover=!covers.count(foldedKey(game.key+".png"));
+    const bool background=!covers.count(foldedKey(game.key+".background.png"))&&
         strcmp(storeGet(g_global,artworkKey(game,"BackgroundMissing").c_str(),"false"),"true");
     if(cover||background)
       pending.push_back({game.key,game.title,cover?coverPath(game):std::string{},background?backgroundPath(game):std::string{},
@@ -5866,22 +5872,21 @@ static void downloadAllCovers() {
   if(pending.empty()){ toastStatic("All artwork already downloaded"); return; }
   std::atomic_int ok{0},fail{0};
   std::vector<ArtworkResult> downloaded;
-  const std::string detail=std::to_string(pending.size())+" "+uiText("games queued");
-  std::atomic_int lastResult{GRIDDB_OK};
-  const bool finished=runCancellableTask("Downloading artwork",detail,[&](const std::atomic_bool &taskCancel){
-    for(const auto &job:pending){
-      if(taskCancel.load(std::memory_order_acquire)) break;
+  std::atomic_size_t current{0};
+  int result=GRIDDB_OK;
+  const bool finished=runCancellableTask("Downloading artwork",{},[&](const std::atomic_bool &taskCancel){
+    for(size_t index=0;index<pending.size()&&!taskCancel&&result!=GRIDDB_NO_KEY&&result!=GRIDDB_NO_NET;index++){
+      const CoverJob &job=pending[index];
+      current=index;
       ArtworkResult saved;saved.gameKey=job.gameKey;saved.id=job.id;
-      int result=GRIDDB_OK;
+      result=GRIDDB_OK;
       if(saved.id<=0){
         std::vector<GridDbGameResult> matches;
         result=griddb_search_games(key,job.title,matches,&taskCancel);
         if(result==GRIDDB_OK) saved.id=matches.front().id;
       }
       if(result!=GRIDDB_OK){
-        lastResult=result;
         if(result!=GRIDDB_CANCELLED) fail.fetch_add(1,std::memory_order_relaxed);
-        if(result==GRIDDB_NO_KEY) break;
         continue;
       }
       bool failed=false;
@@ -5900,10 +5905,8 @@ static void downloadAllCovers() {
       if(saved.cover||saved.background) ok.fetch_add(1,std::memory_order_relaxed);
       if(failed) fail.fetch_add(1,std::memory_order_relaxed);
       downloaded.emplace_back(std::move(saved));
-      lastResult=result;
-      if(result==GRIDDB_NO_KEY) break;
     }
-  });
+  },[&]{ return std::to_string(current+1)+" / "+std::to_string(pending.size())+"  -  "+pending[current].title; });
   for(const auto &saved:downloaded) if(Game *game=findGameByKey(saved.gameKey)){
     storeSet(g_global,artworkKey(*game,"GameId").c_str(),std::to_string(saved.id).c_str());
     if(saved.background||saved.backgroundMissing)
@@ -5912,8 +5915,14 @@ static void downloadAllCovers() {
     if(saved.background) reloadBackground(*game);
   }
   storeSave(g_global,LAUNCHER_INI);
-  if(lastResult.load()==GRIDDB_NO_KEY)
+  if(result==GRIDDB_NO_KEY){
     modalMessageStatic("SteamGridDB API key rejected",{"Update the saved API key in Launcher settings."});
+    return;
+  }
+  if(result==GRIDDB_NO_NET){
+    modalMessageStatic("Artwork search failed",{uiText(gridDbErrorText(result))});
+    return;
+  }
   char message[128]; snprintf(message,sizeof(message),tr("Artwork: %d updated, %d failed%s"),ok.load(),fail.load(),finished?"":tr(" (cancelled)"));
   toast(message);
 }
@@ -5989,10 +5998,10 @@ static std::string gfxCatDefault(const GfxPack &p, const GfxCat &c) {
 }
 
 static int downloadLatestGraphicPacks() {
-  showStatus(uiText("Graphics Packs"),uiText("Downloading latest graphic packs..."));
-  appletSetCpuBoostMode(ApmCpuBoostMode_FastLoad);
-  const int result=gfxpacks_downloadLatest(GRAPHICPACKS_DIR);
-  appletSetCpuBoostMode(ApmCpuBoostMode_Normal);
+  int result=GFX_NET_FAIL;
+  if(!runCancellableTask("Graphics Packs","Downloading latest graphic packs...",[&](const std::atomic_bool &cancel){
+    result=gfxpacks_downloadLatest(GRAPHICPACKS_DIR,cancel);
+  })&&result!=GFX_OK) return result;
   toast(tr(result==GFX_OK?"Packs updated":result==GFX_UPTODATE?"Already up to date":
            result==GFX_NET_FAIL?"Download failed (network)":"Extract failed"));
   return result;
@@ -6087,10 +6096,11 @@ static void shaderPacksScreen() {
     bool loaded=false;
     const bool finished=runCancellableTask("Shader packs","Loading available shader packs...",
       [&](const std::atomic_bool &cancel){
+        ShaderPacks::RemoveLeftovers(cacheDir);
         try { loaded=ShaderPacks::LoadCatalog(packs,error,cancel); if(loaded) refreshInstalled(); }
         catch(const std::exception &){ error="Could not load the shader-pack catalog."; }
       });
-    if(finished&&!loaded) modalMessageStatic("Shader packs",{error});
+    if(finished&&!loaded) modalMessageStatic("Shader packs",{uiText(error.c_str())});
   };
   auto download=[&](const ShaderPacks::Pack *pack,ShaderPacks::Type type){
     ShaderPacks::Progress progress;
@@ -6103,8 +6113,9 @@ static void shaderPacksScreen() {
       complete.store(true,std::memory_order_release);
       wakeUi();
     });
+    const StayAwake awake;
     while(!complete.load(std::memory_order_acquire)){
-      if(!beginUiFrame()){ cancel=true; break; }
+      if(!beginUiFrame()) cancel=true;
       SDL_Event event;
       while(pollUiEvent(event)){
         pumpStick(event);
@@ -6123,13 +6134,13 @@ static void shaderPacksScreen() {
       else snprintf(detail,sizeof(detail),"%d%%  -  %llu / %llu",percent,(unsigned long long)current,(unsigned long long)total);
       drawStatus(pack?pack->name:uiText("Full shader pack"),uiText(cancel.load()?"Cancelling...":status),
                  total?double(current)/double(total):0.0,detail);
-      drawCancelHint(cancel.load());
-      presentUi(); waitForNextUiFrame();
+      if(cancel) drawLauncherMark();
+      else drawFooterHints({{"B","Cancel"}});
+      presentUi(); waitForNextUiFrame(false,100);
     }
-    if(!complete.load(std::memory_order_acquire)) cancel=true;
     worker.join();
     if(success) toastStatic("Shader pack installed");
-    else if(!cancel.load()) modalMessageStatic("Shader download failed",{error});
+    else if(!cancel.load()) modalMessageStatic("Shader download failed",{uiText(error.c_str())});
   };
   loadCatalog();
   beginScreenFx();
@@ -6238,7 +6249,7 @@ static void openPackPanel(const GfxPack &p, PackSel &s) {
 static void gfxPackScreen(uint64_t filterTitleId) {
   bool perGame = (filterTitleId != 0);
   auto load = [&](std::vector<GfxPack> &packs) {
-    packs = gfxpacks_enumerate(GRAPHICPACKS_DIR);
+    runBusyTask("Graphics Packs", "Reading the graphics packs...", [&] { packs = gfxpacks_enumerate(GRAPHICPACKS_DIR); });
     if (perGame) { std::vector<GfxPack> f;
       for (auto &p : packs) { bool m = p.universal; for (auto id : p.titleIds) if (id == filterTitleId) m = true; if (m) f.push_back(p); }
       packs.swap(f); }
@@ -7742,7 +7753,7 @@ int main(int argc, char **argv){
   cleanupLegacyEmuHosts();
 
   if(!updateRecoveryOk)
-    modalMessageStatic("Update recovery failed",{updateRecoveryError,"The installed launcher was left unchanged."});
+    modalMessageStatic("Update recovery failed",{uiText(updateRecoveryError.c_str()),"The installed launcher was left unchanged."});
 
   struct stat bst;
   bool firstRun = (stat(LAUNCHER_INI, &bst) != 0);

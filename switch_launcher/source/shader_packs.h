@@ -23,6 +23,8 @@ struct Progress {
   std::atomic_uint64_t total{0};
 };
 
+// What downloads that were cut off have left.
+void RemoveLeftovers(const std::string &cacheDir);
 bool LoadCatalog(std::vector<Pack> &packs, std::string &error,
                  const std::atomic_bool &cancel);
 bool IsInstalled(const std::string &cacheDir, const Pack &pack,

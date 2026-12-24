@@ -20,9 +20,7 @@ enum class LauncherUpdateState
 struct LauncherReleaseInfo
 {
 	std::string tag;
-	std::string name;
 	std::string notes;
-	std::string pageUrl;
 	std::string assetName;
 	std::string assetUrl;
 	std::string assetDigest;
@@ -35,7 +33,7 @@ struct LauncherUpdateSnapshot
 	LauncherReleaseInfo release;
 	std::string error;
 	std::uint64_t downloaded{};
-	std::uint64_t total{};
+	bool reconnecting{};
 };
 
 using LauncherUpdateWakeCallback = void (*)(void* userData);
