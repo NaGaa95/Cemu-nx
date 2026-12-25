@@ -237,24 +237,9 @@ namespace Deko3D
 
 		bool ReadDiskCache(u64 hash, int stage, DKShaderProgram& result)
 		{
-			{
-				std::vector<u8> data;
-				if (s_diskCache && s_diskCache->GetFile({hash, static_cast<u64>(stage)}, data, MAX_CACHE_RECORD_SIZE) &&
-					LoadCachedBinary(data, hash, stage, result))
-					return true;
-				std::ifstream file(s_diskDirectory / fmt::format("{:016x}.dksh", hash), std::ios::binary);
-				CacheHeader header;
-				if (!file.read(reinterpret_cast<char*>(&header), sizeof(header)) ||
-					!header.size || header.size > MAX_BINARY_SIZE)
-					return false;
-				data.resize(sizeof(header) + header.size);
-				std::memcpy(data.data(), &header, sizeof(header));
-				if (!file.read(reinterpret_cast<char*>(data.data() + sizeof(header)), header.size) ||
-					!LoadCachedBinary(data, hash, stage, result))
-					return false;
-			}
-			StoreCachedBinary(hash, stage, result);
-			return true;
+			std::vector<u8> data;
+			return s_diskCache && s_diskCache->GetFile({hash, static_cast<u64>(stage)}, data, MAX_CACHE_RECORD_SIZE) &&
+				LoadCachedBinary(data, hash, stage, result);
 		}
 
 		void OpenDiskCache()
@@ -367,8 +352,7 @@ namespace Deko3D
 				}
 				else
 				{
-					ReadDiskCache(hash, stage, *result);
-					if (result->binary.empty())
+					if (!ReadDiskCache(hash, stage, *result))
 					{
 						const std::string glsl = Translate(type, source, result->bindings);
 						size_t size = 0;
@@ -410,6 +394,7 @@ namespace Deko3D
 				dkShaderInitialize(&result->shader, &maker);
 				if (!dkShaderIsValid(&result->shader))
 					throw std::runtime_error("Deko3D rejected the shader");
+				result->binary = {}; // (the code pool and the DkShader have their own copies)
 				++g_compiled_shaders_total;
 				++g_compiled_shaders_async;
 				return result;

@@ -114,8 +114,14 @@ namespace Deko3D
 		u32 flags = 0;
 		if (!IsCompressed(hostFormat.format))
 			flags = DkImageFlags_UsageRender;
+		// LatteTexture_ReloadData loads all of a new texture, but not formats without a decoder, textures that a graphic pack
+		// overwrites, and more than one layer of the types that have none.
+		const bool layered = dim == Latte::E_DIM::DIM_2D_ARRAY || dim == Latte::E_DIM::DIM_2D_ARRAY_MSAA ||
+							 dim == Latte::E_DIM::DIM_CUBEMAP || dim == Latte::E_DIM::DIM_3D;
+		const bool loaded = hostFormat.decoder && !overwriteInfo.hasResolutionOverwrite && !overwriteInfo.hasFormatOverwrite &&
+							(layered || effectiveDepth == 1);
 		image = DKImage::Create(effectiveWidth, effectiveHeight, hostFormat.format, flags,
-								type, effectiveDepth, mipLevels);
+								type, effectiveDepth, mipLevels, !loaded);
 		if (!image)
 			throw std::runtime_error("Deko3D could not allocate a texture");
 	}

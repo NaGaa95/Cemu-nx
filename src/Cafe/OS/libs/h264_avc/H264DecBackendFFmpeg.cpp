@@ -18,6 +18,27 @@ extern "C"
 #include <libavutil/hwcontext.h>
 #include <libavutil/mem.h>
 #include <libavutil/pixfmt.h>
+
+	// FFmpeg's list of codecs, with the only one Cemu uses: its own list makes the linker keep all of them (11 MB of code,
+	// 21 MB of tables).
+	extern const struct FFCodec ff_h264_decoder; // (begins with its AVCodec)
+
+	const AVCodec* av_codec_iterate(void** opaque)
+	{
+		if (*opaque)
+			return nullptr;
+		*opaque = opaque;
+		return reinterpret_cast<const AVCodec*>(&ff_h264_decoder);
+	}
+
+	const AVCodec* avcodec_find_decoder(AVCodecID id)
+	{
+		return id == AV_CODEC_ID_H264 ? reinterpret_cast<const AVCodec*>(&ff_h264_decoder) : nullptr;
+	}
+
+	const AVCodec* avcodec_find_decoder_by_name(const char*) { return nullptr; }
+	const AVCodec* avcodec_find_encoder(AVCodecID) { return nullptr; }
+	const AVCodec* avcodec_find_encoder_by_name(const char*) { return nullptr; }
 }
 
 namespace H264
