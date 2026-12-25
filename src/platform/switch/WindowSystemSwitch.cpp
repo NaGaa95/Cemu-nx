@@ -504,6 +504,28 @@ namespace WindowSystem
 		}
 	}
 
+	class SwitchSystemImplementation final : public CafeSystem::SystemImplementation
+	{
+	public:
+		// The game starts another title, or itself again: the renderer ended with the title before.
+		void CafeRecreateCanvas() override
+		{
+			SwitchDestroyRenderer();
+			if (!SwitchCreateRenderer(s_surfaceWidth.load(std::memory_order_acquire),
+			                          s_surfaceHeight.load(std::memory_order_acquire),
+			                          s_rendererBackend))
+				throw std::runtime_error("failed to initialize graphics renderer: " + s_rendererBackend);
+		}
+
+		void CafePPCProcessExit() override
+		{
+			s_exitRequested.store(true, std::memory_order_release);
+		}
+
+		void CafeUSBInputChanged() override {}
+	};
+	static SwitchSystemImplementation s_systemImplementation;
+
 	static std::map<std::string, std::string> s_handoff;
 	static void LoadHandoff()
 	{
@@ -653,6 +675,7 @@ namespace WindowSystem
 		s_inputInitialized = true;
 		SwitchInput_Setup();
 
+		CafeSystem::SetImplementation(&s_systemImplementation);
 		CafeSystem::Initialize();
 		s_cafeInitialized = true;
 

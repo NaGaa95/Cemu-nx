@@ -859,8 +859,13 @@ namespace coreinit
 
 	void __PPCExit(sint32 status)
 	{
+#if defined(__SWITCH__)
+		// the main loop shuts the title down and returns to the launcher
+		CafeSystem::NotifyPPCProcessExit(status);
+#else
 		// spawn shutdown thread (the current thread has to be destroyed as part of the shutdown process)
 		cemuCreateDetachedThread(OSShutdownThread, status);
+#endif
 		// suspend this thread
 		coreinit::OSSuspendThread(coreinit::OSGetCurrentThread());
 	}
