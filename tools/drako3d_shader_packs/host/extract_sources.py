@@ -173,6 +173,14 @@ ACTIVE_SETTINGS_ITEMS = [
     ("block", r"^void ActiveSettings::EnableDumpShaders\("),
     ("block", r"^bool ActiveSettings::ShaderPreventInfiniteLoopsEnabled\(\)"),
     ("block", r"^bool ActiveSettings::ForceSamplerRoundToPrecision\(\)"),
+    ("block", r"^bool ActiveSettings::AlphaTestBias\(\)"),
+]
+
+# which titles have those workarounds
+CAFE_SYSTEM_ITEMS = [
+    ("line", r"^\s*static TitleCompatibility s_foregroundTitleCompatibility\b"),
+    ("block", r"^\s*static void IdentifyTitle\("),
+    ("block", r"^\s*TitleCompatibility GetForegroundTitleCompatibility\(\)"),
 ]
 
 # render target state the analyzer reads (it only feeds Metal's framebuffer fetch, but stays as the console has it)
@@ -255,6 +263,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--src", type=Path, required=True, help="Cemu's src directory")
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--target", choices=("deko", "drako"), required=True)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     try:
@@ -264,6 +273,7 @@ def main():
         dk_items = extract(args.src / "Cafe/HW/Latte/Renderer/Deko3D/DKShader.cpp", DK_SHADER_ITEMS)
         dk_stage = extract(args.src / "Cafe/HW/Latte/Renderer/Deko3D/DKShader.cpp", DK_SHADER_STAGE_ITEM)
         settings = extract(args.src / "config/ActiveSettings.cpp", ACTIVE_SETTINGS_ITEMS)
+        cafe_system = extract(args.src / "Cafe/CafeSystem.cpp", CAFE_SYSTEM_ITEMS)
         render_target = extract(args.src / "Cafe/HW/Latte/Core/LatteRenderTarget.cpp", RENDER_TARGET_ITEMS)
         texture_legacy = extract(args.src / "Cafe/HW/Latte/Core/LatteTextureLegacy.cpp", TEXTURE_LEGACY_ITEMS)
     except ExtractError as error:
@@ -294,10 +304,10 @@ def main():
 #include "Cafe/HW/Latte/Renderer/RendererShader.h"
 #include "Cafe/HW/Latte/Renderer/Deko3D/UamBridge.h"
 #include "drako3d_defs.h"
-
+""" + ("""
 // The definitions below are taken as the Switch 2 (drako3d) build compiles them.
 #define __SWITCH2__ 1
-
+""" if args.target == "drako" else "") + """
 namespace Deko3D
 {
 """ + "\n".join(bindings) + "\n" + "\n".join(common) + """
@@ -315,7 +325,8 @@ namespace Deko3D
 #include "dkshader_exports.inc"
 } // namespace Deko3D
 """
-    support = banner(["src/config/ActiveSettings.cpp", "src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp",
+    support = banner(["src/config/ActiveSettings.cpp", "src/Cafe/CafeSystem.cpp",
+                      "src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp",
                       "src/Cafe/HW/Latte/Core/LatteTextureLegacy.cpp"]) + """
 #include "Cafe/HW/Latte/ISA/RegDefines.h"
 #include "Cafe/HW/Latte/Core/Latte.h"
@@ -323,6 +334,17 @@ namespace Deko3D
 #include "Cafe/HW/Latte/Core/LatteCachedFBO.h"
 #include "Cafe/CafeSystem.h"
 #include "config/ActiveSettings.h"
+
+// src/Cafe/CafeSystem.cpp
+namespace CafeSystem
+{
+""" + "\n\n".join(cafe_system) + """
+
+	void ToolIdentifyTitle(TitleId titleId)
+	{
+		IdentifyTitle(titleId);
+	}
+}
 
 // src/config/ActiveSettings.cpp
 """ + "\n\n".join(settings) + """

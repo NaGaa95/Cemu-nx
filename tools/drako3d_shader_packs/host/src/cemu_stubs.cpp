@@ -11,6 +11,7 @@
 #include "Cafe/GraphicPack/GraphicPack2.h"
 #include "Cafe/CafeSystem.h"
 #include "config/ActiveSettings.h"
+#include "util/DXGIWrapper/DXGIWrapper.h"
 #include "tool.h"
 
 ToolCapture g_toolCapture;
@@ -108,6 +109,7 @@ namespace
 void ToolInitEmulatorState(uint64 titleId)
 {
 	s_foregroundTitleId = titleId;
+	CafeSystem::ToolIdentifyTitle(titleId);
 	g_renderer = std::make_unique<ToolRenderer>();
 	// (LatteThread.cpp: the vendor the decompiler sees, from the renderer)
 	LatteGPUState.glVendor = GLVENDOR_NVIDIA;
@@ -139,6 +141,8 @@ bool cemuLog_log(LogType type, std::u8string_view text)
 }
 
 // Renderer.cpp (the base class members the vtable needs)
+Renderer::Renderer(RendererAPI api) : m_rendererAPI(api) {}
+Renderer::~Renderer() = default;
 void Renderer::Initialize() {}
 void Renderer::Shutdown() {}
 bool Renderer::GetVRAMInfo(int& usageInMB, int& totalInMB) const { return false; }

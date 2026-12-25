@@ -16,6 +16,7 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
 
 get_filename_component(_cemu_root "${CMAKE_CURRENT_SOURCE_DIR}/../../.." ABSOLUTE)
 set(CEMU_ROOT "${_cemu_root}" CACHE PATH "Cemu-nx checkout whose sources the tool is built from")
+set(PACK_TARGET "drako" CACHE STRING "The console: deko (Switch) or drako (Switch 2)")
 set(CEMU_SRC "${CEMU_ROOT}/src")
 if(NOT EXISTS "${CEMU_SRC}/Cafe/HW/Latte/LegacyShaderDecompiler/LatteDecompiler.cpp")
 	message(FATAL_ERROR "Cemu sources not found at ${CEMU_SRC}")
@@ -162,12 +163,14 @@ add_custom_command(
 	OUTPUT "${GEN_DIR}/gen_shader_cache.cpp" "${GEN_DIR}/gen_dkshader.cpp" "${GEN_DIR}/gen_support.cpp"
 		"${GEN_DIR}/gen_LatteDecompilerAnalyzer.cpp"
 	COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/extract_sources.py" --src "${CEMU_SRC}" --out "${GEN_DIR}"
+		--target "${PACK_TARGET}"
 	DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/extract_sources.py"
 		"${CEMU_SRC}/Cafe/HW/Latte/Core/LatteShaderCache.cpp"
 		"${CEMU_SRC}/Cafe/HW/Latte/Renderer/Deko3D/DKShader.cpp"
 		"${CEMU_SRC}/Cafe/HW/Latte/Renderer/Deko3D/DKShader.h"
 		"${CEMU_SRC}/Cafe/HW/Latte/Renderer/Deko3D/DKCommon.h"
 		"${CEMU_SRC}/config/ActiveSettings.cpp"
+		"${CEMU_SRC}/Cafe/CafeSystem.cpp"
 		"${CEMU_SRC}/Cafe/HW/Latte/Core/LatteRenderTarget.cpp"
 		"${CEMU_SRC}/Cafe/HW/Latte/Core/LatteTextureLegacy.cpp"
 		"${CEMU_SRC}/Cafe/HW/Latte/LegacyShaderDecompiler/LatteDecompilerAnalyzer.cpp"
@@ -199,7 +202,7 @@ target_include_directories(drako_shader_tool SYSTEM PRIVATE
 	"${glslang_SOURCE_DIR}"
 	"${pugixml_src_SOURCE_DIR}/src")
 target_compile_definitions(drako_shader_tool PRIVATE
-	ENABLE_DEKO3D WIN32_LEAN_AND_MEAN BOOST_ALL_NO_LIB)
+	ENABLE_DEKO3D WIN32_LEAN_AND_MEAN BOOST_ALL_NO_LIB FMT_HEADER_ONLY)
 target_compile_options(drako_shader_tool PRIVATE /J)
 target_precompile_headers(drako_shader_tool PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/tool_precompiled.h")
 target_link_libraries(drako_shader_tool PRIVATE

@@ -14,8 +14,14 @@ struct ToolCapture
 };
 extern ToolCapture g_toolCapture;
 
-// Emulator state as the Switch 2 drako3d core has it while it loads a game's transferable cache (cemu_stubs.cpp).
+// Emulator state as the console's Deko3D core has it while it loads a game's transferable cache (cemu_stubs.cpp).
 void ToolInitEmulatorState(uint64 titleId);
+
+// gen_support.cpp: CafeSystem.cpp's title workarounds, extracted at build time.
+namespace CafeSystem
+{
+	void ToolIdentifyTitle(uint64 titleId);
+}
 
 // gen_shader_cache.cpp: LatteShaderCache.cpp's loader, extracted at build time.
 extern const sint32 g_toolCompileQueueSize;
