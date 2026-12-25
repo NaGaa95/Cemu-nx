@@ -31,6 +31,7 @@
 #include "platform/switch/common/SwitchAddressSpace.h"
 #include "platform/switch/SwitchOverlay.h"
 #include "platform/switch/SwitchPlatform.h"
+#include "platform/switch/SwitchThread.h"
 #include "platform/switch/SwitchToys.h"
 
 #include "platform/switch/common/SwitchStorage.h"
@@ -694,6 +695,7 @@ namespace WindowSystem
 			s_inputInitialized = false;
 		}
 		FileCache::ShutdownAsyncWriter();
+		SwitchThread_JoinDetached();
 		SwitchJit_Shutdown();
 		MemMapper::Shutdown();
 	}

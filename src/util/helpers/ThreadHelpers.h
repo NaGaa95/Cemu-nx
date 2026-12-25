@@ -9,6 +9,7 @@
 
 #if defined(__SWITCH__)
 #include <pthread.h>
+#include "platform/switch/SwitchThread.h"
 #endif
 
 template<typename Function, typename... Args>
@@ -26,20 +27,9 @@ void cemuCreateDetachedThread(Function&& function, Args&&... args)
 	using Task = decltype(bound);
 	auto task = std::make_unique<Task>(std::move(bound));
 
-	pthread_attr_t attributes{};
-	int error = pthread_attr_init(&attributes);
-	if (error != 0)
-		throw std::system_error(error, std::generic_category(), "failed to configure detached thread");
-
-	error = pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
-	if (error != 0)
-	{
-		pthread_attr_destroy(&attributes);
-		throw std::system_error(error, std::generic_category(), "failed to configure detached thread");
-	}
-
+	SwitchThread_JoinDetached();
 	pthread_t thread{};
-	error = pthread_create(&thread, &attributes,
+	const int error = pthread_create(&thread, nullptr,
 		[](void* opaque) -> void* {
 			auto ownedTask = std::unique_ptr<Task>(static_cast<Task*>(opaque));
 			try
@@ -50,9 +40,9 @@ void cemuCreateDetachedThread(Function&& function, Args&&... args)
 			{
 				std::terminate();
 			}
+			SwitchThread_DetachedDone();
 			return nullptr;
 		}, task.get());
-	pthread_attr_destroy(&attributes);
 	if (error != 0)
 		throw std::system_error(error, std::generic_category(), "failed to create detached thread");
 	task.release();

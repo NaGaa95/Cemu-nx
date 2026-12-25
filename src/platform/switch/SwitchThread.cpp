@@ -7,8 +7,15 @@
 #include "platform/switch/nx2_platform.h"
 #endif
 
+#include <mutex>
+#include <vector>
+#include <pthread.h>
+
 namespace
 {
+	std::mutex s_detachedMutex;
+	std::vector<pthread_t> s_detachedDone;
+
 	constexpr int32_t kIdealCoreDontCare = -1;
 	constexpr uint32_t kAppCoreMask = 0b0111u;
 #if defined(__SWITCH2__)
@@ -141,4 +148,21 @@ void SwitchThread_AllowHelperCore(const char* what)
 
 	if (R_FAILED(svcSetThreadPriority(CUR_THREAD_HANDLE, static_cast<u32>(BackgroundPriority()))))
 		cemuLog_log(LogType::Force, "Switch: could not lower {} to background priority", what);
+}
+
+void SwitchThread_DetachedDone()
+{
+	const std::lock_guard lock(s_detachedMutex);
+	s_detachedDone.push_back(pthread_self());
+}
+
+void SwitchThread_JoinDetached()
+{
+	std::vector<pthread_t> done;
+	{
+		const std::lock_guard lock(s_detachedMutex);
+		done.swap(s_detachedDone);
+	}
+	for (const pthread_t thread : done)
+		pthread_join(thread, nullptr);
 }
