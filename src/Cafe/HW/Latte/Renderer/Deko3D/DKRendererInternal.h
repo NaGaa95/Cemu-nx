@@ -9,7 +9,6 @@
 #include "DKShaderThread.h"
 #include "DKStreamBuffer.h"
 #include "DKGuestBufferCache.h"
-#include "DKIndexBufferPool.h"
 #include "DKSwapChain.h"
 #include "DKTexture.h"
 #include "DKStateCache.h"
@@ -116,10 +115,11 @@ struct Deko3DRenderer::State
 	Deko3D::UploadAllocation descriptorBatch;
 	uint32 descriptorCursor = 0;
 	uint64 serial = 1;
+	bool uploadsPending = false; // texture uploads that no barrier has followed yet: Cmd() ends their run
+	bool surfaceSynced = false; // the game made its color buffers readable: the next draw checks its textures for barriers
 	uint64 lastQueryFence = 0;
 	std::chrono::steady_clock::time_point lastSubmit{};
 	std::unordered_map<void*, Deko3D::UploadAllocation> textureUploads;
-	Deko3D::DKIndexBufferPool indexBuffers;
 	std::unordered_set<Deko3D::DKImage*> uiTextures;
 	Deko3D::DKImage* fontTexture = nullptr;
 	std::unique_ptr<Deko3D::RendererShaderDK> imguiVertex;
@@ -155,6 +155,7 @@ struct Deko3DRenderer::State
 	DkCmdBuf Cmd();
 	void Invalidate();
 	void Barrier(DkBarrier barrier, uint32 flags);
+	void FinishUploads();
 	void FlushDescriptors();
 	template<typename T>
 	bool Changed(Deko3D::StateSlot slot, const T& value)

@@ -32,12 +32,8 @@ namespace Deko3D
 			return false;
 		dk::ImageLayout layout;
 		dk::ImageLayoutMaker{g_dk_context->GetDevice()}
-#if defined(__SWITCH2__)
-			// (VI2 presents uncompressed images)
+			// (uncompressed: the display can't read compressed images, and only blits write these)
 			.setFlags(DkImageFlags_UsageRender | DkImageFlags_UsagePresent | DkImageFlags_Usage2DEngine)
-#else
-			.setFlags(DkImageFlags_UsageRender | DkImageFlags_UsagePresent | DkImageFlags_Usage2DEngine | DkImageFlags_HwCompression)
-#endif
 			.setFormat(DkImageFormat_RGBA8_Unorm)
 			.setDimensions(m_width, m_height)
 			.initialize(layout);

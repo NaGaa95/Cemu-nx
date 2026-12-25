@@ -204,13 +204,13 @@ void Deko3DRenderer::buffer_bindUniformBuffer(LatteConst::ShaderType, uint32, ui
 
 Renderer::IndexAllocation Deko3DRenderer::indexData_reserveIndexMemory(uint32 size)
 {
-	auto* reservation = m_state->indexBuffers.Reserve(size);
-	return {reservation->cached.data(), reservation};
+	// (valid until this command buffer is done: State::Submit drops the cached indices)
+	const auto allocation = m_state->Allocate(size, 64);
+	return {allocation.cpu, reinterpret_cast<void*>(allocation.gpu)};
 }
 
 void Deko3DRenderer::indexData_releaseIndexMemory(IndexAllocation& allocation)
 {
-	m_state->indexBuffers.Release(static_cast<IndexReservation*>(allocation.rendererInternal));
 	allocation = {};
 }
 

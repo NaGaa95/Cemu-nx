@@ -188,7 +188,8 @@ void Deko3DRenderer::State::BindTextures(LatteDecompilerShader* shader, StageSta
 void Deko3DRenderer::State::PrepareTextures(bool first)
 {
 	LatteDecompilerShader* shaders[]{LatteSHRC_GetActiveVertexShader(), LatteSHRC_GetActivePixelShader(), LatteSHRC_GetActiveGeometryShader()};
-	if (first || dirty || LatteGPUState.requiresTextureBarrier)
+	const bool synced = std::exchange(surfaceSynced, false);
+	if (first || dirty || LatteGPUState.requiresTextureBarrier || synced)
 	{
 		if (samplerCache.size() + LATTE_NUM_MAX_TEX_UNITS * 3 >= NUM_SAMPLER_DESCRIPTORS)
 			ResetSamplers();

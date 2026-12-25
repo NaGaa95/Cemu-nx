@@ -172,15 +172,19 @@ void Deko3DRenderer::texture_loadSlice(LatteTexture* base, sint32 width, sint32 
 	if (texture.hostFormat.format == DkImageFormat_Z24S8)
 		for (auto& texel : std::span(static_cast<u32*>(pixels), static_cast<size_t>(width) * height))
 			texel = std::rotl(texel, 8);
-	m_state->TextureBarrier(texture, true, DkBarrier_Full);
+	// The copies of a run are done in order: a barrier before them only if this texture was in use, and one after the last
+	auto& state = *m_state;
+	if (texture.lastUpload != state.serial && (texture.lastWrite == state.serial || texture.lastRead == state.serial))
+		state.TextureBarrier(texture, true, DkBarrier_Full);
+	texture.lastWrite = texture.lastUpload = state.serial;
 	auto view = texture.image->MakeCopyView(mip, texture.Is3DTexture() ? 0 : slice);
 	const DkImageRect region{0, 0, texture.Is3DTexture() ? static_cast<u32>(slice) : 0,
 							 static_cast<u32>(width), static_cast<u32>(height), 1};
 	const DkCopyBuf source{found->second.gpu, rowBytes, 0};
-	dkCmdBufCopyBufferToImage(m_state->Cmd(), &source, &view, &region, 0);
-	m_state->Barrier(DkBarrier_Full, DkInvalidateFlags_Image);
-	++m_state->serial;
-	m_state->dirty = true;
+	state.pending = true;
+	dkCmdBufCopyBufferToImage(g_dk_command_buffer_mgr->GetCurrentCommandBuffer(), &source, &view, &region, 0);
+	state.uploadsPending = true;
+	state.dirty = true;
 }
 
 void Deko3DRenderer::texture_clearSlice(LatteTexture* texture, sint32 slice, sint32 mip)
@@ -311,11 +315,12 @@ class Deko3DRenderer::State::Readback final : public LatteTextureReadbackInfo
 		m_rowPitch = GetCopyRowPitch(view);
 		m_image_size = GetCopyImageSize(view, m_rowPitch);
 		m_memory = dk::MemBlockMaker{g_dk_context->GetDevice(), AlignUp(m_image_size, DK_MEMBLOCK_ALIGNMENT)}
-					   .setFlags(DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)
+					   .setFlags(DkMemBlockFlags_CpuCached | DkMemBlockFlags_GpuCached)
 					   .create();
 		if (!m_memory)
 			throw std::bad_alloc();
 		MemoryTracker::RegisterMemBlock(m_memory, "readback");
+		m_memory.flushCpuCache(0, m_memory.getSize()); // (no line may be written back over the GPU's copy)
 	}
 	~Readback() override
 	{
@@ -350,11 +355,12 @@ class Deko3DRenderer::State::Readback final : public LatteTextureReadbackInfo
 	}
 	uint8* GetData() override
 	{
-		if (!m_converted && hostTextureCopy.isDepth && hostTextureCopy.format == Latte::E_GX2SURFFMT::D24_S8_UNORM)
+		if (!std::exchange(m_prepared, true))
 		{
-			for (auto& texel : std::span(static_cast<u32*>(m_memory.getCpuAddr()), m_image_size / 4))
-				texel = std::rotr(texel, 8);
-			m_converted = true;
+			m_memory.flushCpuCache(0, m_image_size);
+			if (hostTextureCopy.isDepth && hostTextureCopy.format == Latte::E_GX2SURFFMT::D24_S8_UNORM)
+				for (auto& texel : std::span(static_cast<u32*>(m_memory.getCpuAddr()), m_image_size / 4))
+					texel = std::rotr(texel, 8);
 		}
 		return static_cast<uint8*>(m_memory.getCpuAddr());
 	}
@@ -363,7 +369,7 @@ class Deko3DRenderer::State::Readback final : public LatteTextureReadbackInfo
 	State& m_state;
 	dk::UniqueMemBlock m_memory;
 	u64 m_fence = 0;
-	bool m_converted = false;
+	bool m_prepared = false;
 };
 
 LatteTextureReadbackInfo* Deko3DRenderer::texture_createReadback(LatteTextureView* view)

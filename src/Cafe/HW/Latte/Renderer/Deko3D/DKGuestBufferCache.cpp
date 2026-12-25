@@ -2,6 +2,10 @@
 #include "DKCommandBufferManager.h"
 #include "DKContext.h"
 #include "DKMemoryTracker.h"
+extern "C"
+{
+#include <switch/arm/cache.h>
+}
 
 namespace Deko3D
 {
@@ -234,7 +238,7 @@ namespace Deko3D
 			}
 			std::memcpy(memory + entry.offset, bytes.data(), size);
 			std::memset(memory + entry.offset + size, 0, capacity - size);
-			dkMemBlockFlushCpuCache(m_memory, entry.offset, capacity);
+			armDCacheClean(memory + entry.offset, capacity); // (the lines stay cached for the next comparison)
 			entry.size = size;
 			generation = Generation(address, size);
 			uploaded = true;

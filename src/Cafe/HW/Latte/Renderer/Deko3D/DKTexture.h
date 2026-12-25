@@ -30,6 +30,7 @@ namespace Deko3D
 		FormatInfo hostFormat;
 		u64 lastWrite = 0;
 		u64 lastRead = 0;
+		u64 lastUpload = 0;
 
 	  protected:
 		LatteTextureView* CreateView(Latte::E_DIM dim, Latte::E_GX2SURFFMT format,

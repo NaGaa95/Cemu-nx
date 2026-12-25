@@ -122,25 +122,24 @@ void Deko3DRenderer::draw_execute(uint32 baseVertex, uint32 baseInstance, uint32
 		if (shaders[i])
 			state.UpdateUniforms(shaders[i], state.stages[i], context.isFirst, aluDirty[i], banksDirty[i]);
 
-	const auto mode = LatteGPUState.contextNew.VGT_PRIMITIVE_TYPE.get_PRIMITIVE_MODE();
-	INDEX_TYPE hostType;
-	u32 hostCount = 0, indexMax = 0;
-	IndexAllocation indices{};
-	LatteIndices_decode(memory_getPointerFromVirtualOffset(indexAddress), indexType, count, mode,
-						indexMax, hostType, hostCount, indices);
 	if (state.dirty)
 		state.BindShaders(false);
 	if (state.skipSequence)
 		return;
-	const auto* reservation = hostType == INDEX_TYPE::NONE ? nullptr : static_cast<IndexReservation*>(indices.rendererInternal);
+	const auto mode = LatteGPUState.contextNew.VGT_PRIMITIVE_TYPE.get_PRIMITIVE_MODE();
+	INDEX_TYPE hostType;
+	u32 hostCount = 0, indexMax = 0;
+	IndexAllocation indices{};
 	std::array<bool, 3> uploadVariables{};
 	UploadAllocation allocation;
 	while (true)
 	{
 		const u64 fence = g_dk_command_buffer_mgr->GetCurrentFenceCounter();
+		LatteIndices_decode(memory_getPointerFromVirtualOffset(indexAddress), indexType, count, mode,
+							indexMax, hostType, hostCount, indices);
 		state.UpdateGuestBuffers(indexMax + baseVertex, baseInstance, instanceCount);
 		state.PrepareTextures(context.isFirst);
-		u32 bytes = reservation ? AlignUp(static_cast<u32>(reservation->cached.size()), DK_UNIFORM_BUF_ALIGNMENT) : 0;
+		u32 bytes = 0;
 		for (u32 i = 0; i < state.stages.size(); ++i)
 		{
 			const auto& stage = state.stages[i];
@@ -154,13 +153,10 @@ void Deko3DRenderer::draw_execute(uint32 baseVertex, uint32 baseInstance, uint32
 		if (fence == g_dk_command_buffer_mgr->GetCurrentFenceCounter())
 			break;
 	}
+	if (hostType != INDEX_TYPE::NONE)
+		dkCmdBufBindIdxBuffer(state.Cmd(), hostType == INDEX_TYPE::U16 ? DkIdxFormat_Uint16 : DkIdxFormat_Uint32,
+							  reinterpret_cast<DkGpuAddr>(indices.rendererInternal));
 	u32 offset = 0;
-	if (reservation)
-	{
-		std::memcpy(allocation.cpu, reservation->cached.data(), reservation->cached.size());
-		dkCmdBufBindIdxBuffer(state.Cmd(), hostType == INDEX_TYPE::U16 ? DkIdxFormat_Uint16 : DkIdxFormat_Uint32, allocation.gpu);
-		offset = AlignUp(static_cast<u32>(reservation->cached.size()), DK_UNIFORM_BUF_ALIGNMENT);
-	}
 	for (u32 i = 0; i < state.stages.size(); ++i)
 	{
 		auto& stage = state.stages[i];

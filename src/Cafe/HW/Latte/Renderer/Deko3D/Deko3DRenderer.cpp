@@ -1,6 +1,7 @@
 #include "DKRendererInternal.h"
 #include "DKMemoryTracker.h"
 #include "Cafe/HW/Latte/Core/LatteBufferCache.h"
+#include "Cafe/HW/Latte/Core/LatteIndices.h"
 #include "platform/switch/SwitchPlatform.h"
 #include "platform/switch/SwitchSwkbd.h"
 #include "platform/switch/SwitchLSFG.h"
@@ -178,9 +179,18 @@ void Deko3DRenderer::State::Barrier(DkBarrier barrier, uint32 flags)
 	dkCmdBufBarrier(Cmd(), barrier, flags);
 }
 
+void Deko3DRenderer::State::FinishUploads()
+{
+	uploadsPending = false;
+	Barrier(DkBarrier_Full, DkInvalidateFlags_Image);
+	++serial;
+}
+
 DkCmdBuf Deko3DRenderer::State::Cmd()
 {
 	pending = true;
+	if (uploadsPending)
+		FinishUploads();
 	return g_dk_command_buffer_mgr->GetCurrentCommandBuffer();
 }
 
@@ -191,6 +201,8 @@ void Deko3DRenderer::State::Submit(bool wait, DKSwapChain* present, int slot)
 	g_dk_command_buffer_mgr->SubmitCommandBuffer(wait, present, slot);
 	pending = false;
 	bufferReadsDirty = true;
+	if (!shutdown)
+		LatteIndices_invalidateAll();
 	Invalidate();
 	descriptorCache.clear();
 	commandsSinceSubmit = 0;
@@ -379,12 +391,13 @@ void Deko3DRenderer::QueueGuestCompletion(std::function<void()> completion)
 
 void Deko3DRenderer::SurfaceSync(Latte::E_COHER_CNTL, MPTR, uint32)
 {
-	m_state->Barrier(DkBarrier_Primitives, DkInvalidateFlags_Image | DkInvalidateFlags_Shader);
-	++m_state->serial;
+	m_state->surfaceSynced = true;
 }
 
 void Deko3DRenderer::State::TextureBarrier(LatteTextureDK& texture, bool write, DkBarrier barrier)
 {
+	if (uploadsPending)
+		FinishUploads();
 	if ((!write && texture.lastWrite == serial) || (write && texture.lastRead == serial) ||
 		(write && barrier == DkBarrier_Full && texture.lastWrite == serial))
 	{
@@ -405,5 +418,5 @@ RendererShader* Deko3DRenderer::shader_create(RendererShader::ShaderType type, u
 
 void Deko3DRenderer::AppendOverlayDebugInfo()
 {
-	ImGui::TextUnformatted("Deko3D / Tegra X1");
+	ImGui::TextUnformatted(m_selectedDeviceName.c_str());
 }

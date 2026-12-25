@@ -19,6 +19,10 @@ namespace Deko3D
 		return (value + static_cast<T>(alignment) - 1) & ~(static_cast<T>(alignment) - 1);
 	}
 
+	// A dispatch copies its job into the queue's memory: frame generation filled the default 64 KiB in one frame, and
+	// the driver then waited for the GPU to draw that frame.
+	constexpr u32 QUEUE_COMMAND_MEMORY_SIZE = 1024 * 1024;
+	constexpr u32 QUEUE_FLUSH_THRESHOLD = QUEUE_COMMAND_MEMORY_SIZE / 8;
 	constexpr size_t NUM_COMMAND_BUFFERS = 8;
 	constexpr u32 INIT_COMMAND_BUFFER_SIZE = 64 * 1024;
 	constexpr u32 DRAW_COMMAND_BUFFER_SIZE = 256 * 1024;
