@@ -62,6 +62,7 @@ namespace coreinit
 	void OSAlarm_Shutdown();
 
 	void alarm_update();
+	uint64 alarm_getNanosecondsUntilNext(); // in host time, 0 if an alarm is due
 
 	void MapAlarmExports();
 	void InitializeAlarm();

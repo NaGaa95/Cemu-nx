@@ -31,6 +31,9 @@ XMLConfigParser CemuConfig::Load(XMLConfigParser& parser)
 	disable_screensaver = parser.get("disable_screensaver", disable_screensaver);
 	play_boot_sound = parser.get("play_boot_sound", play_boot_sound);
 	console_language = parser.get("console_language", console_language.GetInitValue());
+#ifdef __SWITCH__
+	idle_core_wait = parser.get("idle_core_wait", idle_core_wait.GetInitValue());
+#endif
 
 	game_paths.clear();
 	auto game_path_parser = parser.get("GamePaths");
@@ -314,6 +317,9 @@ XMLConfigParser CemuConfig::Save(XMLConfigParser& parser)
 	// config.set("cpu_mode", cpu_mode.GetValue());
 	//config.set("console_region", console_region.GetValue());
 	config.set("console_language", console_language.GetValue());
+#ifdef __SWITCH__
+	config.set("idle_core_wait", idle_core_wait.GetValue());
+#endif
 
 	// game paths
 	auto game_path_parser = config.set("GamePaths");

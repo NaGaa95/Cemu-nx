@@ -17,6 +17,7 @@
 #include "util/helpers/helpers.h"
 
 #if defined(__SWITCH__)
+#include "config/CemuConfig.h"
 #include "platform/switch/SwitchJit.h"
 extern "C" {
 #include <switch/result.h>
@@ -139,6 +140,24 @@ namespace coreinit
 				state = m_state.load(std::memory_order_acquire);
 			}
 			m_state.fetch_and(~kWaiting, std::memory_order_release);
+		}
+
+		// Returns early if the count is not zero, after a stop, and after wake(). The time to wait is asked for last: from then
+		// on, wake() ends the wait.
+		template<typename TGetNanoseconds>
+		void waitFor(TGetNanoseconds&& getNanoseconds)
+		{
+			if (m_state.load(std::memory_order_acquire) & (kCountMask | kStopped))
+				return;
+			if ((m_state.fetch_or(kWaiting, std::memory_order_acq_rel) & (kCountMask | kStopped)) == 0)
+				waitSingle(waiterForUEvent(&m_event), getNanoseconds());
+			m_state.fetch_and(~kWaiting, std::memory_order_release);
+		}
+
+		void wake()
+		{
+			if (m_state.load(std::memory_order_acquire) & kWaiting)
+				ueventSignal(&m_event);
 		}
 
 	private:
@@ -1289,6 +1308,13 @@ namespace coreinit
 		nnNfp_update();
 	}
 
+	void __OSWakeIdleMainCore()
+	{
+#if defined(__SWITCH__)
+		g_coreRunQueueThreadCount[1].wake();
+#endif
+	}
+
 	Fiber* g_idleLoopFiber[3]{};
 
 	// idle fiber per core if no thread is runnable
@@ -1297,6 +1323,10 @@ namespace coreinit
 	{
 		bool isMainCore = g_isMulticoreMode == false || t_assignedCoreIndex == 1;
 		sint32 coreIndex = t_assignedCoreIndex;
+#if defined(__SWITCH__)
+		static constexpr uint64 kMaxIdleWait = 500'000; // (nanoseconds; AX and NFP are polled)
+		const bool waitsForAlarms = g_isMulticoreMode && isMainCore && GetConfig().idle_core_wait;
+#endif
 		__OSUnlockScheduler();
 		while (true)
 		{
@@ -1320,6 +1350,10 @@ namespace coreinit
 				__OSCheckSystemEvents();
 				if(g_isMulticoreMode == false)
 					coreIndex = (coreIndex + 1) % 3;
+#if defined(__SWITCH__)
+				if (waitsForAlarms)
+					g_coreRunQueueThreadCount[coreIndex].waitFor([] { return std::min(alarm_getNanosecondsUntilNext(), kMaxIdleWait); });
+#endif
 			}
 			else
 			{

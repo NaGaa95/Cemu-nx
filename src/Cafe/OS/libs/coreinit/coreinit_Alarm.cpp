@@ -5,6 +5,7 @@
 #include "Cafe/OS/libs/coreinit/coreinit_Alarm.h"
 #include "Cafe/HW/Espresso/Recompiler/PPCRecompiler.h"
 #include "Cafe/OS/RPL/rpl.h"
+#include "config/ActiveSettings.h"
 
 // #define ALARM_LOGGING
 
@@ -51,15 +52,9 @@ namespace coreinit
 		static void updateEarliestAlarmAtomic()
 		{
 			cemu_assert_debug(__OSHasSchedulerLock());
-			if (!g_activeAlarmList.empty())
-			{
-				auto firstAlarm = g_activeAlarmList.begin();
-				g_soonestAlarm = (*firstAlarm)->m_nextFire;
-			}
-			else
-			{
-				g_soonestAlarm = std::numeric_limits<uint64>::max();
-			}
+			const uint64 soonest = g_activeAlarmList.empty() ? std::numeric_limits<uint64>::max() : (*g_activeAlarmList.begin())->m_nextFire;
+			if (soonest < g_soonestAlarm.exchange(soonest))
+				__OSWakeIdleMainCore();
 		}
 
 		static void updateAlarms(uint64 currentTick)
@@ -116,10 +111,15 @@ namespace coreinit
 			return currentTick >= g_soonestAlarm;
 		}
 
+		static uint64 getSoonestAlarm()
+		{
+			return g_soonestAlarm;
+		}
+
         static void Reset()
         {
             g_activeAlarmList.clear();
-            g_soonestAlarm = 0;
+            g_soonestAlarm = std::numeric_limits<uint64>::max();
         }
 
 	public:
@@ -149,7 +149,7 @@ namespace coreinit
 
 
 	std::set<class OSHostAlarm*, OSHostAlarm::ComparatorFireTime> OSHostAlarm::g_activeAlarmList;
-	std::atomic_uint64_t OSHostAlarm::g_soonestAlarm{};
+	std::atomic_uint64_t OSHostAlarm::g_soonestAlarm{std::numeric_limits<uint64>::max()};
 
 	OSHostAlarm* OSHostAlarmCreate(uint64 nextFire, uint64 period, void(*callbackFunc)(uint64 currentTick, void* context), void* context)
 	{
@@ -171,6 +171,17 @@ namespace coreinit
 		__OSLockScheduler();
 		OSHostAlarm::updateAlarms(currentTick);
 		__OSUnlockScheduler();
+	}
+
+	uint64 alarm_getNanosecondsUntilNext()
+	{
+		constexpr uint64 kTicksPerSecond = EspressoTime::GetTimerClock();
+		const uint64 soonest = OSHostAlarm::getSoonestAlarm();
+		const uint64 currentTick = OSGetTime();
+		if (soonest <= currentTick)
+			return 0;
+		const uint64 ticks = std::min(soonest - currentTick, kTicksPerSecond); // (a second at most, for the product below)
+		return ((ticks * 1'000'000'000ull / kTicksPerSecond) << ActiveSettings::GetTimerShiftFactor()) >> 3; // (see PPCTimer_getFromRDTSC)
 	}
 
 	/* alarm API */

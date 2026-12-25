@@ -439,6 +439,9 @@ struct CemuConfig
 
 	ConfigValueBounds<CPUMode> cpu_mode{ CPUMode::Auto };
 	ConfigValueBounds<CafeConsoleLanguage> console_language{ CafeConsoleLanguage::EN };
+#ifdef __SWITCH__
+	ConfigValue<bool> idle_core_wait{ true }; // core 1 waits for its next thread or alarm instead of polling
+#endif
 
 	// graphics
 	ConfigValue<GraphicAPI> graphic_api{ kDefaultGraphicsAPI };

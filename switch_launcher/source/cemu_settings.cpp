@@ -437,6 +437,7 @@ bool cemu_writeSettingsXml(const char *path, const std::vector<CemuKV> &s,
   auto es = [&](XMLElement *p, const char *n, const char *v) { upsertElement(doc, p, n)->SetText(v); };
 
   ei(content, "console_language", gi("console_language", 1));
+  es(content, "idle_core_wait", gb("idle_core_wait", true));
 
   XMLElement *gp = upsertElement(doc, content, "GamePaths");
   removeChildElements(gp, "Entry");

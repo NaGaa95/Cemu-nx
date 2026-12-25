@@ -417,6 +417,7 @@ static const Opt S_cpu[] = {
 #endif
   O_CHOICE("CPU mode",         "cpuMode",       C_cpumode, "3"),
   O_CHOICE("CPU timer speed",  "TimerShiftFactor", C_timer, "3"),
+  O_CHOICE("Idle CPU core sleeps", "idle_core_wait", C_bool, "true"),
   O_CHOICE("Hardware video decoding",  "H264HardwareDecode", C_bool,    "true"),
   O_STATUS_KEY("CPU cores",    "cpu-cores"),
 };
@@ -514,6 +515,8 @@ static const SettingHelpEntry SETTING_HELP[] = {
    "Selects how Cemu executes the Wii U CPU. The multi-core recompiler is fastest on Switch. Use single-core only for compatibility testing; the interpreter is extremely slow and intended for debugging."},
   {"TimerShiftFactor", "Game timing / compatibility",
    "Changes the speed of the emulated CPU timer without increasing the Switch CPU clock. Some game-specific fixes need a different timer rate, but the normal 1x value is the safest default."},
+  {"idle_core_wait", "CPU emulation",
+   "The Wii U CPU core that runs most of a game sleeps while it has nothing to do, which leaves CPU time to graphics and audio. Turn it off if a game stutters or its sound crackles: the core then looks for work all the time."},
   {"H264HardwareDecode", "Video playback",
    "Uses the Switch hardware video decoder for Wii U H.264 movies. Disable it only when troubleshooting broken or missing in-game video playback."},
 
@@ -4162,6 +4165,7 @@ static bool optionEnabled(int screen,const Opt &option) {
   const bool nativeDeko=!strcmp(iniGet("Wrapper/Renderer",LAUNCHER_DEFAULT_RENDERER),"deko3d");
   if(!nativeVulkan && !nativeDeko && screen==SCR_FRAMEGEN) return false;
   if(!nativeVulkan && option.key && !strcmp(option.key,"vkAccurateBarriers")) return false;
+  if(option.key && !strcmp(option.key,"idle_core_wait")) return !strcmp(iniGet("cpuMode","3"),"3");
   if(screen==SCR_FRAMEGEN&&option.key){
     if(!strcmp(option.key,"Wrapper/LSFGMode")||!strcmp(option.key,"Wrapper/LSFGMultiplier")||
        !strcmp(option.key,"Wrapper/LSFGTargetFps")||!strcmp(option.key,"Wrapper/LSFGFlowScale")||
