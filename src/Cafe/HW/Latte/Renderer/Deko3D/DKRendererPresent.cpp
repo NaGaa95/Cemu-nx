@@ -1,6 +1,7 @@
 #include "DKRendererInternal.h"
 #include "config/CemuConfig.h"
 #include "config/ActiveSettings.h"
+#include "WindowSystem.h"
 #include "platform/switch/SwitchLSFG.h"
 #include "platform/switch/SwitchLSFGDeko.h"
 #include "platform/switch/SwitchPlatform.h"
@@ -490,18 +491,26 @@ void Deko3DRenderer::CloseGuestScreen()
 	state.guestCompositeStarted = false;
 }
 
-#if defined(__SWITCH2__)
 void Deko3DRenderer::State::FollowWindowSize()
 {
-	// Docking, the TV's resolution or frame generation (1440 lines at 120 Hz docked) resized libounce's default window:
-	// a new swapchain and display image of its size.
+	// Docking changes the window's size: a new swapchain and display image.
 	u32 width = 0, height = 0;
-	if (R_FAILED(nwindowGetDimensions(nwindowGetDefault(), &width, &height)) || !width || !height ||
-		(width == swapchain->Width() && height == swapchain->Height()))
+#if defined(__SWITCH2__)
+	// (libounce resizes its default window itself, also for the TV's resolution and frame generation: 1440 lines at 120 Hz docked)
+	if (R_FAILED(nwindowGetDimensions(nwindowGetDefault(), &width, &height)) || !width || !height)
+		return;
+#else
+	int windowWidth, windowHeight;
+	WindowSystem::GetWindowPhysSize(windowWidth, windowHeight);
+	width = static_cast<u32>(windowWidth);
+	height = static_cast<u32>(windowHeight);
+#endif
+	if (width == swapchain->Width() && height == swapchain->Height())
 		return;
 	Submit(true);
 	g_dk_context->WaitIdle();
 	swapchain.reset();
+	SwitchPlatform_ApplyWindowSurfaceSize(width, height);
 	swapchain = DKSwapChain::Create();
 	if (!swapchain)
 		throw std::runtime_error("Deko3D could not recreate the swapchain");
@@ -516,7 +525,6 @@ void Deko3DRenderer::State::FollowWindowSize()
 	frameScheduler.Reset();
 	Invalidate();
 }
-#endif
 
 void Deko3DRenderer::SwapBuffers(bool tv, bool drc)
 {
@@ -562,9 +570,7 @@ void Deko3DRenderer::SwapBuffers(bool tv, bool drc)
 	state.compositeStarted = false;
 	state.gameFrame = false;
 	state.PollFrameGeneration(true);
-#if defined(__SWITCH2__)
 	state.FollowWindowSize();
-#endif
 	if (ActiveSettings::FlushGPUCacheOnSwap())
 		++state.snapshotEpoch;
 	SwitchPlatform_NotifyGameFrameSubmitted();
