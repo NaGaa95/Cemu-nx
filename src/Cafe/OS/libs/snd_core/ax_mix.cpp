@@ -4,6 +4,9 @@
 #include "Cafe/OS/libs/coreinit/coreinit_Memory.h"
 #include "config/ActiveSettings.h"
 #include "Common/CafeStaticVar.h"
+#if defined(__aarch64__)
+#include <arm_neon.h>
+#endif
 
 void mic_updateOnAXFrame();
 
@@ -696,9 +699,40 @@ namespace snd_core
 		}
 	}
 
+#if defined(__aarch64__)
+	// Calls func(index, volumes) for each four samples, and returns how many samples that were. vol becomes the volume of the
+	// last one. All volumes are multiples of 1/32768, so they are the same as those of steps of one sample.
+	template<typename TFunc>
+	sint32 AXVoiceMix_ForEachVolumeX4(float& vol, sint16 deltaI, sint32 sampleCount, TFunc&& func)
+	{
+		static constexpr float kSteps[4] = {1.0f, 2.0f, 3.0f, 4.0f};
+		const float delta = (float)deltaI / (float)0x8000;
+		const float32x4_t delta4 = vdupq_n_f32(delta * 4.0f);
+		float32x4_t volumes = vaddq_f32(vdupq_n_f32(vol), vmulq_n_f32(vld1q_f32(kSteps), delta));
+		sint32 i = 0;
+		for (; i + 4 <= sampleCount; i += 4)
+		{
+			func(i, volumes);
+			volumes = vaddq_f32(volumes, delta4);
+		}
+		vol += delta * (float)i;
+		return i;
+	}
+#endif
+
 	sint32 AXVoiceMix_MergeInto(float* inputSamples, float* outputSamples, sint32 sampleCount, AXCHMIX2* mix, sint16 deltaI)
 	{
 		float vol = (float)mix->vol / (float)0x8000;
+#if defined(__aarch64__)
+		if (mix->vol == 0 && deltaI == 0)
+			return 0;
+		const sint32 mixed = AXVoiceMix_ForEachVolumeX4(vol, deltaI, sampleCount, [&](sint32 i, float32x4_t volumes) {
+			vst1q_f32(outputSamples + i, vfmaq_f32(vld1q_f32(outputSamples + i), vld1q_f32(inputSamples + i), volumes));
+		});
+		inputSamples += mixed;
+		outputSamples += mixed;
+		sampleCount -= mixed;
+#endif
 		if (deltaI != 0)
 		{
 			float delta = (float)deltaI / (float)0x8000;
@@ -745,7 +779,13 @@ namespace snd_core
 		}
 		// with delta
 		float volumeScalerDelta = volumeDelta / 32768.0f;
-		for (sint32 i = 0; i < sampleCount; i++)
+		sint32 i = 0;
+#if defined(__aarch64__)
+		i = AXVoiceMix_ForEachVolumeX4(volumeScaler, volumeDelta, sampleCount, [&](sint32 i, float32x4_t volumes) {
+			vst1q_f32(sampleData + i, vmulq_f32(vld1q_f32(sampleData + i), volumes));
+		});
+#endif
+		for (; i < sampleCount; i++)
 		{
 			volumeScaler += (float)volumeScalerDelta;
 			sampleData[i] *= volumeScaler;
@@ -787,7 +827,14 @@ namespace snd_core
 		}
 		// with delta
 		float volumeScalerDelta = volumeDelta / 32768.0f;
-		for (sint32 i = 0; i < sampleCount; i++)
+		sint32 i = 0;
+#if defined(__aarch64__)
+		i = AXVoiceMix_ForEachVolumeX4(volumeScaler, volumeDelta, sampleCount, [&](sint32 i, float32x4_t volumes) {
+			const float32x4_t scaled = vmulq_f32(vld1q_f32(sampleData + i), volumes);
+			vst1q_f32(sampleData + i, vmaxq_f32(vminq_f32(scaled, vdupq_n_f32(8388352.0f)), vdupq_n_f32(-8388608.0f)));
+		});
+#endif
+		for (; i < sampleCount; i++)
 		{
 			volumeScaler += volumeScalerDelta;
 			sampleData[i] = ClampADSRSample(sampleData[i] * volumeScaler);
