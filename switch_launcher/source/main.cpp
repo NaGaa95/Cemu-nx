@@ -427,6 +427,7 @@ static const Opt S_graphics[] = {
   O_CHOICE("Triple buffering",      "TripleBuffer",      C_bool01,  "1"),
   O_CHOICE("Async shader compile",  "AsyncCompile",      C_bool,    "true"),
   O_CHOICE("Accurate barriers (Vulkan)", "vkAccurateBarriers", C_barriers, "true"),
+  O_CHOICE("Framebuffer compression (" DEKO3D_NAME ")", "DekoFramebufferCompression", C_bool, "false"),
   O_CHOICE("Upscale filter",        "UpscaleFilter",     C_filter,  "1"),
   O_CHOICE("Downscale filter",      "DownscaleFilter",   C_filter,  "0"),
   O_CHOICE("Fullscreen scaling",    "FullscreenScaling", C_scaling, "0"),
@@ -531,6 +532,8 @@ static const SettingHelpEntry SETTING_HELP[] = {
    "Compiles shaders asynchronously to reduce long gameplay stalls. Newly encountered effects may be missing briefly while their shaders finish compiling."},
   {"vkAccurateBarriers", "Graphics compatibility",
    "Uses more accurate Vulkan synchronization between rendering operations. Keep it enabled for correct effects; disabling it may improve performance slightly but can cause game-specific rendering errors."},
+  {"DekoFramebufferCompression", "Graphics performance",
+   "Lets the GPU compress what games draw, which saves memory bandwidth and can raise the frame rate. It needs some more memory. Turn it off if a game shows wrong colors or blocks."},
   {"UpscaleFilter", "Image scaling",
    "Selects the filter used when the Wii U image is enlarged to the Switch display. Nearest is sharp and pixelated, while the other filters trade sharpness for smoother scaling."},
   {"DownscaleFilter", "Image scaling",
@@ -4165,6 +4168,7 @@ static bool optionEnabled(int screen,const Opt &option) {
   const bool nativeDeko=!strcmp(iniGet("Wrapper/Renderer",LAUNCHER_DEFAULT_RENDERER),"deko3d");
   if(!nativeVulkan && !nativeDeko && screen==SCR_FRAMEGEN) return false;
   if(!nativeVulkan && option.key && !strcmp(option.key,"vkAccurateBarriers")) return false;
+  if(!nativeDeko && option.key && !strcmp(option.key,"DekoFramebufferCompression")) return false;
   if(option.key && !strcmp(option.key,"idle_core_wait")) return !strcmp(iniGet("cpuMode","3"),"3");
   if(screen==SCR_FRAMEGEN&&option.key){
     if(!strcmp(option.key,"Wrapper/LSFGMode")||!strcmp(option.key,"Wrapper/LSFGMultiplier")||

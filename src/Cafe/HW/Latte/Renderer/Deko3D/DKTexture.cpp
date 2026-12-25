@@ -1,4 +1,5 @@
 #include "DKTexture.h"
+#include "config/CemuConfig.h"
 
 namespace Deko3D
 {
@@ -113,7 +114,12 @@ namespace Deko3D
 			type = DkImageType_1DArray;
 		u32 flags = 0;
 		if (!IsCompressed(hostFormat.format))
+		{
 			flags = DkImageFlags_UsageRender;
+			// (small images would grow to a big page of 128 KiB, and those with levels are no render targets)
+			if (GetConfig().deko_framebuffer_compression && mipLevels == 1 && effectiveWidth * effectiveHeight >= 256 * 256)
+				flags |= DkImageFlags_HwCompression;
+		}
 		// LatteTexture_ReloadData loads all of a new texture, but not formats without a decoder, textures that a graphic pack
 		// overwrites, and more than one layer of the types that have none.
 		const bool layered = dim == Latte::E_DIM::DIM_2D_ARRAY || dim == Latte::E_DIM::DIM_2D_ARRAY_MSAA ||

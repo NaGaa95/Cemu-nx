@@ -469,6 +469,7 @@ bool cemu_writeSettingsXml(const char *path, const std::vector<CemuKV> &s,
   ei(g, "FullscreenScaling", gi("FullscreenScaling", 0));
   es(g, "AsyncCompile", gb("AsyncCompile", true));
   es(g, "H264HardwareDecode", gb("H264HardwareDecode", true));
+  es(g, "DekoFramebufferCompression", gb("DekoFramebufferCompression", false));
   XMLElement *ov = upsertElement(doc, g, "Overlay");
   ei(ov, "Position", gi("OverlayPosition", 0));
   es(ov, "FPS", gb("OverlayFPS", false));

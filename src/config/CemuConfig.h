@@ -454,6 +454,7 @@ struct CemuConfig
 	ConfigValue<bool> async_compile{ true };
 #ifdef __SWITCH__
 	ConfigValue<bool> h264_hardware_decode{ true };
+	ConfigValue<bool> deko_framebuffer_compression{ false };
 #endif
 #ifdef ENABLE_METAL
 	ConfigValue<bool> force_mesh_shaders{ false };
