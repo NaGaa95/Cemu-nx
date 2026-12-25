@@ -62,6 +62,7 @@ void LatteQuery_finishGX2Query(LatteGX2QueryInformation* gx2Query)
 	*(uint64*)(queryObjectData + 4) = 0;
 	*(uint64*)(queryObjectData + 6) = 0;
 
+	std::atomic_thread_fence(std::memory_order_release);
 	*(uint64*)(queryObjectData + 8) = 0; // overwrites the 'OCPU' magic constant letting GX2QueryGetOcclusionResult know that the query is finished (for CPU queries)
 }
 

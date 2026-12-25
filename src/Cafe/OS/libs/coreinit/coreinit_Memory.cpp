@@ -20,6 +20,7 @@ namespace coreinit
 		MPTR addrEnd = (addr + size + 0x1F) & ~0x1F;
 		addr &= ~0x1F;
 		LatteBufferCache_notifyDCFlush(addr, addrEnd - addr);
+		OSMemoryBarrier();
 	}
 
 	void DCFlushRangeNoSync(MPTR addr, uint32 size)
@@ -36,6 +37,7 @@ namespace coreinit
 #if defined(__SWITCH__)
 		LatteBufferCache_notifyDCFlush(addr, addrEnd - addr);
 #endif
+		OSMemoryBarrier();
 	}
 
 	void DCStoreRangeNoSync(MPTR addr, uint32 size)
@@ -130,7 +132,7 @@ namespace coreinit
 
 	void OSMemoryBarrier()
 	{
-		// no-op
+		std::atomic_thread_fence(std::memory_order_seq_cst);
 	}
 
 	void OSGetMemBound(sint32 memType, MEMPTR<void>* offsetOutput, uint32be* sizeOutput)
@@ -220,6 +222,9 @@ namespace coreinit
 
 		cafeExportRegister("coreinit", OSEffectiveToPhysical, LogType::Placeholder);
 		cafeExportRegister("coreinit", OSMemoryBarrier, LogType::Placeholder);
+		cafeExportRegisterFunc(OSMemoryBarrier, "coreinit", "OSCoherencyBarrier", LogType::Placeholder);
+		cafeExportRegisterFunc(OSMemoryBarrier, "coreinit", "OSEnforceInorderIO", LogType::Placeholder);
+		cafeExportRegisterFunc(OSMemoryBarrier, "coreinit", "PPCSync", LogType::Placeholder);
 
 		cafeExportRegister("coreinit", OSGetMemBound, LogType::Placeholder);
 	}

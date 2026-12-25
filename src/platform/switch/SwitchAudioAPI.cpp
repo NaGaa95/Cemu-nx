@@ -242,7 +242,8 @@ class SwitchAudioMixer
 		for (;;)
 		{
 			s32 signaled;
-			if (R_FAILED(waitObjects(&signaled, waiters, 2, UINT64_MAX)))
+			// (10 ms at most: on the Switch, ueventSignal wakes nobody when its compare and swap, the weak one, fails)
+			if (R_FAILED(waitObjects(&signaled, waiters, 2, 10'000'000)))
 				std::this_thread::sleep_for(std::chrono::milliseconds(1));
 			std::scoped_lock lock(m_mutex);
 			if (m_workerShutdown)

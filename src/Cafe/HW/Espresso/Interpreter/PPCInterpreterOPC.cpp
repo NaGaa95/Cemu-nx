@@ -322,7 +322,7 @@ void PPCInterpreter_ICBI(PPCInterpreter_t* hCPU, uint32 Opcode)
 
 void PPCInterpreter_EIEIO(PPCInterpreter_t* hCPU, uint32 Opcode)
 {
-	// no effect
+	std::atomic_thread_fence(std::memory_order_seq_cst);
 	// next instruction
 	PPCInterpreter_nextInstruction(hCPU);
 }
@@ -336,14 +336,14 @@ void PPCInterpreter_SC(PPCInterpreter_t* hCPU, uint32 Opcode)
 
 void PPCInterpreter_SYNC(PPCInterpreter_t* hCPU, uint32 Opcode)
 {
-	// no-op
+	std::atomic_thread_fence(std::memory_order_seq_cst);
 	// next instruction
 	PPCInterpreter_nextInstruction(hCPU);
 }
 
 void PPCInterpreter_ISYNC(PPCInterpreter_t* hCPU, uint32 Opcode)
 {
-	// no-op
+	std::atomic_thread_fence(std::memory_order_acquire);
 	// next instruction
 	PPCInterpreter_nextInstruction(hCPU);
 }

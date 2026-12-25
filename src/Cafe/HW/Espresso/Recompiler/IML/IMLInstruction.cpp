@@ -143,7 +143,7 @@ void IMLInstruction::CheckRegisterUsage(IMLUsedRegisters* registersUsed) const
 	}
 	else if (type == IMLType::MACRO)
 	{
-		if (operation == IMLOperation::MACRO_BL || operation == IMLOperation::MACRO_B_FAR || operation == IMLOperation::MACRO_LEAVE || operation == IMLOperation::MACRO_DEBUGBREAK || operation == IMLOperation::MACRO_COUNT_CYCLES || operation == IMLOperation::MACRO_HLE)
+		if (operation == IMLOperation::MACRO_BL || operation == IMLOperation::MACRO_B_FAR || operation == IMLOperation::MACRO_LEAVE || operation == IMLOperation::MACRO_DEBUGBREAK || operation == IMLOperation::MACRO_COUNT_CYCLES || operation == IMLOperation::MACRO_HLE || operation == IMLOperation::MACRO_MEMORY_BARRIER)
 		{
 			// no effect on registers
 		}
@@ -415,7 +415,7 @@ void IMLInstruction::RewriteGPR(const std::unordered_map<IMLRegID, IMLRegID>& tr
 	}
 	else if (type == IMLType::MACRO)
 	{
-		if (operation == IMLOperation::MACRO_BL || operation == IMLOperation::MACRO_B_FAR || operation == IMLOperation::MACRO_LEAVE || operation == IMLOperation::MACRO_DEBUGBREAK || operation == IMLOperation::MACRO_HLE || operation == IMLOperation::MACRO_COUNT_CYCLES)
+		if (operation == IMLOperation::MACRO_BL || operation == IMLOperation::MACRO_B_FAR || operation == IMLOperation::MACRO_LEAVE || operation == IMLOperation::MACRO_DEBUGBREAK || operation == IMLOperation::MACRO_HLE || operation == IMLOperation::MACRO_COUNT_CYCLES || operation == IMLOperation::MACRO_MEMORY_BARRIER)
 		{
 			// no effect on registers
 		}

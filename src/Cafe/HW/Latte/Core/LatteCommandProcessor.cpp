@@ -557,6 +557,8 @@ LatteCMDPtr LatteCP_itWaitRegMem(LatteCMDPtr cmd, uint32 nWords)
 #endif
 		}
 		performanceMonitor.gpuTime_fenceTime.endMeasuring();
+		// what the CPU wrote before the fence is read only after it
+		std::atomic_thread_fence(std::memory_order_acquire);
 	}
 	else
 	{
@@ -880,6 +882,7 @@ LatteCMDPtr LatteCP_itHLEBottomOfPipeCB(LatteCMDPtr cmd, uint32 nWords)
 	uint32 timestampLow = (uint32)LatteReadCMD();
 	uint64 timestamp = ((uint64)timestampHigh << 32ULL) | (uint64)timestampLow;
 	auto retire = [timestampMPTR, timestamp] {
+		std::atomic_thread_fence(std::memory_order_release); // what the GPU wrote to memory comes before the timestamp
 		*(uint32*)memory_getPointerFromPhysicalOffset(timestampMPTR) = _swapEndianU32((uint32)(timestamp >> 32));
 		*(uint32*)memory_getPointerFromPhysicalOffset(timestampMPTR + 4) = _swapEndianU32((uint32)timestamp);
 		GX2::__GX2NotifyEvent(GX2::GX2CallbackEventType::TIMESTAMP_BOTTOM);

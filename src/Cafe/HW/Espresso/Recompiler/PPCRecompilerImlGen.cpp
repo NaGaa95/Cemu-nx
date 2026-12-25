@@ -734,13 +734,21 @@ bool PPCRecompilerImlGen_BCSPR(ppcImlGenContext_t* ppcImlGenContext, uint32 opco
 	return true;
 }
 
+// after a branch on a loaded value, isync keeps the loads behind it from being done before that load
 bool PPCRecompilerImlGen_ISYNC(ppcImlGenContext_t* ppcImlGenContext, uint32 opcode)
 {
+#if defined(__aarch64__)
+	ppcImlGenContext->emitInst().make_macro(IMLOperation::MACRO_MEMORY_BARRIER, 1, 0, 0, IMLREG_INVALID);
+#endif
 	return true;
 }
 
+// sync, lwsync and eieio
 bool PPCRecompilerImlGen_SYNC(ppcImlGenContext_t* ppcImlGenContext, uint32 opcode)
 {
+#if defined(__aarch64__)
+	ppcImlGenContext->emitInst().make_macro(IMLOperation::MACRO_MEMORY_BARRIER, 0, 0, 0, IMLREG_INVALID);
+#endif
 	return true;
 }
 
@@ -2424,7 +2432,8 @@ bool PPCRecompiler_decodePPCInstruction(ppcImlGenContext_t* ppcImlGenContext)
 			if (PPCRecompilerImlGen_LSWI(ppcImlGenContext, opcode) == false)
 				unsupportedInstructionFound = true;
 			break;
-		case 598:
+		case 598: // SYNC, LWSYNC
+		case 854: // EIEIO
 			PPCRecompilerImlGen_SYNC(ppcImlGenContext, opcode);
 			break;
 		case 599: // LFDX
@@ -3071,6 +3080,7 @@ void PPCRecompiler_SetSegmentsUncertainFlow(ppcImlGenContext_t& ppcImlGenContext
 					break;
 				case IMLOperation::MACRO_DEBUGBREAK:
 				case IMLOperation::MACRO_COUNT_CYCLES:
+				case IMLOperation::MACRO_MEMORY_BARRIER:
 					break;
 				default:
 				cemu_assert_unimplemented();

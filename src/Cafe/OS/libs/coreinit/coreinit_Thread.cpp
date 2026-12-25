@@ -20,9 +20,8 @@
 #include "config/CemuConfig.h"
 #include "platform/switch/SwitchJit.h"
 extern "C" {
-#include <switch/result.h>
-#include <switch/kernel/svc.h>
-#include <switch/kernel/uevent.h>
+#include <switch/kernel/condvar.h>
+#include <switch/kernel/mutex.h>
 }
 #endif
 
@@ -78,6 +77,7 @@ namespace coreinit
 
 	CafeStaticVar<OSThreadQueue, 3> g_coreRunQueue{coreinit::g_coreinitStaticData};
 #if defined(__SWITCH__)
+	// (not with a UEvent: on the Switch, ueventSignal wakes nobody when its compare and swap, the weak one, fails)
 	class alignas(64) RunQueueCount
 	{
 		static constexpr uint32 kWaiting = 1U << 31;
@@ -86,32 +86,28 @@ namespace coreinit
 		static_assert(std::atomic<uint32>::is_always_lock_free);
 
 	public:
-		RunQueueCount() { ueventCreate(&m_event, true); }
-
 		void reset()
 		{
 			m_state.store(0, std::memory_order_release);
-			ueventClear(&m_event);
 		}
 
 		void start()
 		{
 			m_state.fetch_and(kCountMask, std::memory_order_release);
-			ueventClear(&m_event);
 		}
 
 		void stop()
 		{
 			const uint32 previous = m_state.fetch_or(kStopped, std::memory_order_acq_rel);
 			if (previous & kWaiting)
-				ueventSignal(&m_event);
+				signal();
 		}
 
 		void increment()
 		{
 			const uint32 previous = m_state.fetch_add(1, std::memory_order_release);
 			if ((previous & kCountMask) == 0 && (previous & kWaiting))
-				ueventSignal(&m_event);
+				signal();
 		}
 
 		void decrement()
@@ -130,16 +126,16 @@ namespace coreinit
 			uint32 state = m_state.load(std::memory_order_acquire);
 			if (state & (kCountMask | kStopped))
 				return;
+			mutexLock(&m_mutex);
 			// The count and wait bit share an atomic to prevent lost wakeups.
 			state = m_state.fetch_or(kWaiting, std::memory_order_acq_rel);
 			while ((state & (kCountMask | kStopped)) == 0)
 			{
-				const Result result = waitSingle(waiterForUEvent(&m_event), UINT64_MAX);
-				if (R_FAILED(result))
-					svcSleepThread(1'000'000);
+				condvarWait(&m_condition, &m_mutex);
 				state = m_state.load(std::memory_order_acquire);
 			}
 			m_state.fetch_and(~kWaiting, std::memory_order_release);
+			mutexUnlock(&m_mutex);
 		}
 
 		// Returns early if the count is not zero, after a stop, and after wake(). The time to wait is asked for last: from then
@@ -149,19 +145,30 @@ namespace coreinit
 		{
 			if (m_state.load(std::memory_order_acquire) & (kCountMask | kStopped))
 				return;
-			if ((m_state.fetch_or(kWaiting, std::memory_order_acq_rel) & (kCountMask | kStopped)) == 0)
-				waitSingle(waiterForUEvent(&m_event), getNanoseconds());
+			mutexLock(&m_mutex);
+			if ((m_state.fetch_or(kWaiting) & (kCountMask | kStopped)) == 0)
+				condvarWaitTimeout(&m_condition, &m_mutex, getNanoseconds());
 			m_state.fetch_and(~kWaiting, std::memory_order_release);
+			mutexUnlock(&m_mutex);
 		}
 
 		void wake()
 		{
-			if (m_state.load(std::memory_order_acquire) & kWaiting)
-				ueventSignal(&m_event);
+			if (m_state.load() & kWaiting)
+				signal();
 		}
 
 	private:
-		UEvent m_event{};
+		void signal()
+		{
+			// The waiting thread has the mutex until it is in the kernel's queue.
+			mutexLock(&m_mutex);
+			mutexUnlock(&m_mutex);
+			condvarWakeOne(&m_condition);
+		}
+
+		Mutex m_mutex{};
+		CondVar m_condition{};
 		std::atomic<uint32> m_state{0};
 	};
 

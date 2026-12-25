@@ -131,6 +131,7 @@ namespace GX2
 			// CPU query result not ready
 			return GX2_FALSE;
 		}
+		std::atomic_thread_fence(std::memory_order_acquire); // the GPU thread writes the result before the state
 
 		uint64 startValue = *(uint64*)(query->reg + 0);
 		uint64 endValue = *(uint64*)(query->reg + 2);
