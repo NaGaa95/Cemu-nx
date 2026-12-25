@@ -1,0 +1,13 @@
+--- a/mesa-imported/glsl/loop_unroll.cpp
++++ b/mesa-imported/glsl/loop_unroll.cpp
+@@ -469,8 +469,9 @@
+    const int max_iterations = options->MaxUnrollIterations;
+ 
+    /* Don't try to unroll loops that have zillions of iterations either.
++    * (Nested into each other, as many as 500 take minutes to compile.)
+     */
+-   if (iterations > max_iterations)
++   if (iterations > MIN2(max_iterations, 128))
+       return visit_continue;
+ 
+    /* Don't try to unroll nested loops and loops with a huge body.

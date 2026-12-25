@@ -29,6 +29,7 @@ if(DEFINED SWITCH_UAM2RT_REVISION)
   set(LSFG_UAM_COMMIT "${SWITCH_UAM2RT_REVISION}")
 else()
   lsfg_revision("${UAM_ROOT}" LSFG_UAM_COMMIT)
+  string(APPEND LSFG_UAM_COMMIT "-${UAM_PATCHES_HASH}")
 endif()
 configure_file(version.hpp.in "${CMAKE_CURRENT_BINARY_DIR}/include/lsfg/common/version.hpp" @ONLY)
 

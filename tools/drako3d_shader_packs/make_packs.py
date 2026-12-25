@@ -48,7 +48,7 @@ def transferable_entry(title):
 
 
 def driver_entry(title, api="drako3d"):
-    return CACHE_ROOT + f"driver/{api}/{title}/v1/shaders.bin"
+    return CACHE_ROOT + f"driver/{api}/{title}/v2/shaders.bin"
 
 
 def log(message):
@@ -102,7 +102,7 @@ def check_cdkc_record(name1, name2, record):
     uniforms, textures, storage = record[24:152], record[152:280], record[280:408]
     push = struct.unpack_from("<b", record, 408)[0]
     binary = record[416:]
-    if magic != 0x434B4443 or version != 1 or stage != name2 or source_hash != name1:
+    if magic != 0x434B4443 or version != 2 or stage != name2 or source_hash != name1:
         return "header"
     if not size or size > 16 * 1024 * 1024 or size != len(binary):
         return "size"
@@ -150,7 +150,7 @@ def cmd_check(args):
                             issues.append(f"zip metadata of {info.filename}")
                     extra, native = filecache_entries(archive.read(driver_entry(title)))
                     transferable = filecache_names(archive.read(transferable_entry(title)))
-                    if extra != 1:
+                    if extra != 2:
                         issues.append("driver cache extra version")
                     for name1, name2, flags, record in native:
                         problem = "compressed" if flags & 1 else check_cdkc_record(name1, name2, record)
@@ -600,7 +600,7 @@ def make_pack(title, snapshot, args):
 def drako_block(identity):
     block = {
         "name": "UAM2 Drako Shaders Pack",
-        "cache_version": 1,
+        "cache_version": 2,
         "uam2_commit": identity.get("uam2_commit"),
         "uam2_version": identity.get("uam2_version"),
         "uam2rt_changes": ["xfb buffer limits", "graphics uniform block bindings 0-14", "32 vertex attributes"],

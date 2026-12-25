@@ -1,0 +1,24 @@
+--- a/source/glsl_frontend.cpp
++++ b/source/glsl_frontend.cpp
+@@ -579,13 +579,19 @@
+ void glsl_program_free(glsl_program prg)
+ {
+ 	for (unsigned i = 0; i < MESA_SHADER_STAGES; i++) {
+-		if (prg->_LinkedShaders[i])
+-			ralloc_free(prg->_LinkedShaders[i]->Program);
++		struct gl_linked_shader *linked_shader = prg->_LinkedShaders[i];
++		if (!linked_shader)
++			continue;
++		if (linked_shader->Program && linked_shader->Program->Parameters)
++			_mesa_free_parameter_list(linked_shader->Program->Parameters);
++		ralloc_free(linked_shader->Program);
++		ralloc_free(linked_shader);
+ 	}
+ 
+ 	delete prg->AttributeBindings;
+ 	delete prg->FragDataBindings;
+ 	delete prg->FragDataIndexBindings;
++	delete prg->UniformHash;
+ 
+ 	ralloc_free(prg);
+ }

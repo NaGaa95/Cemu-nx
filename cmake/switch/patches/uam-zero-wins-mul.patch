@@ -1,0 +1,76 @@
+--- a/mesa-imported/codegen/nv50_ir_from_tgsi.cpp
++++ b/mesa-imported/codegen/nv50_ir_from_tgsi.cpp
+@@ -3294,7 +3294,7 @@ Converter::handleInstruction(const struct tgsi_full_instruction *insn)
+          geni = mkOp2(op, dstTy, dst0[c], src0, src1);
+          geni->subOp = tgsi::opcodeToSubOp(tgsi.getOpcode());
+          if (op == OP_MUL && dstTy == TYPE_F32)
+-            geni->dnz = info->io.mul_zero_wins;
++            geni->dnz = info->io.mul_zero_wins || insn->Instruction.Precise;
+          geni->precise = insn->Instruction.Precise;
+       }
+       break;
+--- a/mesa-imported/glsl/opt_tree_grafting.cpp
++++ b/mesa-imported/glsl/opt_tree_grafting.cpp
+@@ -68,6 +68,7 @@ public:
+       this->graft_var = graft_var;
+    }
+ 
++   virtual ir_visitor_status visit_enter(class ir_assignment *);
+    virtual ir_visitor_status visit_leave(class ir_assignment *);
+    virtual ir_visitor_status visit_enter(class ir_call *);
+    virtual ir_visitor_status visit_enter(class ir_expression *);
+@@ -174,6 +175,19 @@ ir_tree_grafting_visitor::check_graft(ir_instruction *ir, ir_variable *var)
+    return visit_continue;
+ }
+ 
++ir_visitor_status
++ir_tree_grafting_visitor::visit_enter(ir_assignment *ir)
++{
++   ir_variable *var = ir->lhs->variable_referenced();
++
++   /* A grafted expression would become precise too. */
++   if (!var->data.precise)
++      return visit_continue;
++
++   return check_graft(ir, var) == visit_stop ? visit_stop
++                                             : visit_continue_with_parent;
++}
++
+ ir_visitor_status
+ ir_tree_grafting_visitor::visit_leave(ir_assignment *ir)
+ {
+--- a/mesa-imported/glsl/propagate_invariance.cpp
++++ b/mesa-imported/glsl/propagate_invariance.cpp
+@@ -74,7 +74,17 @@ ir_invariance_propagation_visitor::visit_enter(ir_assignment *ir)
+ {
+    assert(this->dst_var == NULL);
+    ir_variable *var = ir->lhs->variable_referenced();
+-   if (var->data.invariant || var->data.precise) {
++   ir_dereference_variable *copy = ir->rhs->as_dereference_variable();
++
++   /* "precise" goes through copies only: SPIRV-Cross writes it for each
++    * operation that needs it.
++    */
++   if (var->data.precise && copy && !copy->var->data.precise) {
++      copy->var->data.precise = true;
++      this->progress = true;
++   }
++
++   if (var->data.invariant) {
+       this->dst_var = var;
+       return visit_continue;
+    } else {
+@@ -103,13 +113,6 @@ ir_invariance_propagation_visitor::visit(ir_dereference_variable *ir)
+       ir->var->data.invariant = true;
+    }
+ 
+-   if (this->dst_var->data.precise) {
+-      if (!ir->var->data.precise)
+-         this->progress = true;
+-
+-      ir->var->data.precise = true;
+-   }
+-
+    return visit_continue;
+ }
+ 

@@ -71,8 +71,30 @@ if(NOT EXISTS "${UAM_ROOT}/source/compiler_iface.cpp")
     "UAM source checkout is incomplete: ${UAM_ROOT}")
 endif()
 
-cemu_deko_apply_patch("${UAM_ROOT}"
-  "${CMAKE_CURRENT_LIST_DIR}/patches/uam-32-vertex-attributes.patch")
+# A patch that changes the code uam makes needs a new CACHE_VERSION in DKShader.cpp.
+set(_uam_patches
+  32-vertex-attributes
+  # dFdy and fwidth were multiplied with a constant that nothing sets
+  derivative-y-axis
+  # with all six dependency barriers in use, two instructions shared one
+  barrier-reuse
+  # the first instruction of a block could miss the barrier of the last one before it
+  block-end-barriers
+  # linked shaders were never freed
+  program-leaks
+  # a "precise" product has 0 * infinity = 0 * NaN = 0, in one instruction (the decompiler's mul_nonIEEE)
+  zero-wins-mul
+  # the decompiler's guard against endless loops (500 iterations) was unrolled
+  long-loops)
+set(UAM_PATCHES_HASH "")
+foreach(_name IN LISTS _uam_patches)
+  set(_patch "${CMAKE_CURRENT_LIST_DIR}/patches/uam-${_name}.patch")
+  cemu_deko_apply_patch("${UAM_ROOT}" "${_patch}")
+  file(SHA256 "${_patch}" _hash)
+  string(APPEND UAM_PATCHES_HASH "${_hash}")
+endforeach()
+string(SHA256 UAM_PATCHES_HASH "${UAM_PATCHES_HASH}")
+string(SUBSTRING "${UAM_PATCHES_HASH}" 0 8 UAM_PATCHES_HASH)
 
 find_program(UAM_BISON NAMES bison)
 find_program(UAM_FLEX NAMES flex)

@@ -33,7 +33,7 @@ namespace Deko3D
 #else
 		constexpr int kMaxUniformBindings = DK_NUM_UNIFORM_BUFS;
 #endif
-		constexpr u32 CACHE_VERSION = 1;
+		constexpr u32 CACHE_VERSION = 2; // also in the launcher's shader_packs.cpp and the shader pack tools
 		constexpr u32 DKSH_MAGIC = 0x48534b44;
 		struct DkshHeader
 		{
@@ -267,6 +267,8 @@ namespace Deko3D
 			s_diskDirectory = ActiveSettings::GetCachePath(fmt::format("shaderCache/driver/deko3d/{:016x}/v{}",
 				CafeSystem::GetForegroundTitleId(), CACHE_VERSION));
 #endif
+			std::error_code ec;
+			fs::remove(s_diskDirectory.parent_path() / "v1/shaders.bin", ec); // (an older compiler's programs)
 			const fs::path path = s_diskDirectory / "shaders.bin";
 			s_diskCache.reset(FileCache::Open(path, false, CACHE_VERSION));
 			if (!s_diskCache)
@@ -295,6 +297,9 @@ namespace Deko3D
 			glslang::TShader shader(language);
 			const char* code = source.c_str();
 			shader.setStrings(&code, 1);
+#if !defined(__SWITCH2__)
+			shader.setPreamble("#define UAM\n"); // (the decompiler's mul_nonIEEE)
+#endif
 			shader.setEnvInput(glslang::EShSourceGlsl, language, glslang::EShClientVulkan, 100);
 			shader.setEnvClient(glslang::EShClientVulkan, glslang::EShTargetVulkan_1_1);
 			shader.setEnvTarget(glslang::EShTargetSpv, glslang::EShTargetSpv_1_3);

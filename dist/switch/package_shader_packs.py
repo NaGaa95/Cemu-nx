@@ -25,7 +25,7 @@ TARGETS = {
 def cache_paths(title, target):
     root = "switch/cemu/cache/shaderCache/"
     return {root + f"transferable/{title}_shaders.bin",
-            root + f"driver/{TARGETS[target]['driver']}/{title}/v1/shaders.bin"}
+            root + f"driver/{TARGETS[target]['driver']}/{title}/v2/shaders.bin"}
 
 
 def assemble(source, metadata, destination):

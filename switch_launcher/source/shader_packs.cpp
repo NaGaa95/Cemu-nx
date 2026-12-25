@@ -31,6 +31,9 @@
 #define NATIVE_PACK_DIRECTORY "deko/"
 #define NATIVE_FULL_PACK "UAM-Deko-Shaders-Pack.zip"
 #endif
+// (DKShader.cpp's CACHE_VERSION)
+#define NATIVE_CACHE_VERSION 2
+#define NATIVE_CACHE_FILE "/v2/shaders.bin"
 
 namespace ShaderPacks {
 namespace {
@@ -284,7 +287,7 @@ bool CachePath(std::string name, Type type, Entry &entry) {
         (type == Type::Deko && entry.pipeline)) return false;
   } else if (type == Type::Deko && name.compare(0, deko.size(), deko) == 0) {
     const auto rest = std::string_view(name).substr(deko.size());
-    if (rest.size() != 31 || !TitleId(rest.substr(0, 16), entry.title) || rest.substr(16) != "/v1/shaders.bin") return false;
+    if (rest.size() != 31 || !TitleId(rest.substr(0, 16), entry.title) || rest.substr(16) != NATIVE_CACHE_FILE) return false;
     entry.kind = Entry::Kind::Deko;
   } else return false;
   entry.name = std::move(name);
@@ -293,7 +296,7 @@ bool CachePath(std::string name, Type type, Entry &entry) {
 
 bool ValidEntry(const Entry &entry) {
   switch (entry.kind) {
-  case Entry::Kind::Deko: return ValidFileCache(entry.staged, 1, 1);
+  case Entry::Kind::Deko: return ValidFileCache(entry.staged, NATIVE_CACHE_VERSION, NATIVE_CACHE_VERSION);
   default: return ValidCache(entry.staged, entry.title, entry.pipeline);
   }
 }
@@ -419,7 +422,7 @@ bool ExtractArchive(const std::string &path, Staging &staging, std::vector<Entry
     const std::string transferable = "shaderCache/transferable/" + std::string(title);
     bool complete = names.count(transferable + "_shaders.bin");
     if (type == Type::Deko)
-      complete = complete && names.count(NATIVE_CACHE_DIRECTORY + std::string(title) + "/v1/shaders.bin");
+      complete = complete && names.count(NATIVE_CACHE_DIRECTORY + std::string(title) + NATIVE_CACHE_FILE);
     else
       complete = complete && names.count(transferable + "_vkpipeline.bin");
     if (!complete) { error = "The shader archive contains an incomplete game pack."; return false; }
@@ -562,7 +565,7 @@ bool IsInstalled(const std::string &cacheDir, const Pack &pack, Type type) {
   const auto path = cacheDir + "/shaderCache/transferable/" + pack.titleId;
   if (!ValidCache(path + "_shaders.bin", title, false)) return false;
   if (type == Type::Deko)
-    return ValidFileCache(cacheDir + "/" NATIVE_CACHE_DIRECTORY + pack.titleId + "/v1/shaders.bin", 1, 1);
+    return ValidFileCache(cacheDir + "/" NATIVE_CACHE_DIRECTORY + pack.titleId + NATIVE_CACHE_FILE, NATIVE_CACHE_VERSION, NATIVE_CACHE_VERSION);
   return ValidCache(path + "_vkpipeline.bin", title, true);
 }
 

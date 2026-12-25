@@ -1,0 +1,21 @@
+--- a/mesa-imported/codegen/nv50_ir_emit_gm107.cpp
++++ b/mesa-imported/codegen/nv50_ir_emit_gm107.cpp
+@@ -4573,15 +4573,9 @@ SchedDataCalculatorGM107::visit(BasicBlock *bb)
+       }
+    }
+ 
+-   int i;
+-   Function *func = bb->getFunction();
+-   for (i = 0; i < func->bbCount; ++i) {
+-      if (func->bbArray[i] == bb)
+-         break;
+-   }
+-
+-   next = (i >= func->bbCount - 1) ? NULL : func->bbArray[i + 1]->getEntry();
+-   setDelay(insn, bbDelay, next);
++   // The next block waits for every barrier with its first instruction, but that
++   // one was not visited yet: a barrier set here has to be active by then.
++   setDelay(insn, bbDelay, NULL);
+    cycle += getStall(insn);
+ 
+    score->rebase(cycle); // common base for initializing out blocks' scores

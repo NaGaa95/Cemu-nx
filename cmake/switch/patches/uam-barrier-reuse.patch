@@ -1,0 +1,89 @@
+--- a/mesa-imported/codegen/nv50_ir_emit_gm107.cpp
++++ b/mesa-imported/codegen/nv50_ir_emit_gm107.cpp
+@@ -3878,6 +3878,8 @@ private:
+    };
+ 
+    bool insertBarriers(BasicBlock *);
++   int reclaimBar(Instruction *, const int[6], int,
++                  std::list<LiveBarUse> &, std::list<LiveBarDef> &);
+ 
+    bool doesInsnWriteTo(const Instruction *insn, const Value *val) const;
+    Instruction *findFirstUse(const Instruction *) const;
+@@ -4298,6 +4300,40 @@ SchedDataCalculatorGM107::findFirstDef(const Instruction *bari) const
+    return NULL;
+ }
+ 
++// All the barriers are in flight: take the one that was given first, once the
++// instruction it was given to is done. Sharing one between two instructions
++// lets the use of the slower one go as soon as the faster one has finished.
++int
++SchedDataCalculatorGM107::reclaimBar(Instruction *insn, const int serial[6],
++                                     int keep,
++                                     std::list<LiveBarUse> &live_uses,
++                                     std::list<LiveBarDef> &live_defs)
++{
++   int id = -1;
++   for (int b = 0; b < 6; ++b) {
++      if (b != keep && (id < 0 || serial[b] < serial[id]))
++         id = b;
++   }
++   emitWtDepBar(insn, id);
++
++   // Nobody else has to wait for it.
++   for (std::list<LiveBarUse>::iterator it = live_uses.begin();
++        it != live_uses.end();) {
++      if (getWrDepBar(it->insn) == id)
++         it = live_uses.erase(it);
++      else
++         ++it;
++   }
++   for (std::list<LiveBarDef>::iterator it = live_defs.begin();
++        it != live_defs.end();) {
++      if (getRdDepBar(it->insn) == id)
++         it = live_defs.erase(it);
++      else
++         ++it;
++   }
++   return id;
++}
++
+ // Dependency barriers:
+ // This pass is a bit ugly and could probably be improved by performing a
+ // better allocation.
+@@ -4312,10 +4348,13 @@ SchedDataCalculatorGM107::insertBarriers(BasicBlock *bb)
+    Instruction *insn, *next;
+    BitSet bars(6, 1);
+    int bar_id;
++   // The last instruction that was given each barrier.
++   int bar_serial[6] = { -1, -1, -1, -1, -1, -1 };
+ 
+    for (insn = bb->getEntry(); insn != NULL; insn = next) {
+       Instruction *usei = NULL, *defi = NULL;
+       bool need_wr_bar, need_rd_bar;
++      int wr_bar_id = -1;
+ 
+       next = insn->next;
+ 
+@@ -4358,8 +4397,10 @@ SchedDataCalculatorGM107::insertBarriers(BasicBlock *bb)
+          // Allocate and emit a new barrier.
+          bar_id = bars.findFreeRange(1);
+          if (bar_id == -1)
+-            bar_id = 5;
++            bar_id = reclaimBar(insn, bar_serial, -1, live_uses, live_defs);
+          bars.set(bar_id);
++         bar_serial[bar_id] = insn->serial;
++         wr_bar_id = bar_id;
+          emitWrDepBar(insn, bar_id);
+          if (usei)
+             live_uses.push_back(LiveBarUse(insn, usei));
+@@ -4377,8 +4418,9 @@ SchedDataCalculatorGM107::insertBarriers(BasicBlock *bb)
+          // Allocate and emit a new barrier.
+          bar_id = bars.findFreeRange(1);
+          if (bar_id == -1)
+-            bar_id = 5;
++            bar_id = reclaimBar(insn, bar_serial, wr_bar_id, live_uses, live_defs);
+          bars.set(bar_id);
++         bar_serial[bar_id] = insn->serial;
+          emitRdDepBar(insn, bar_id);
+          if (defi)
+             live_defs.push_back(LiveBarDef(insn, defi));
