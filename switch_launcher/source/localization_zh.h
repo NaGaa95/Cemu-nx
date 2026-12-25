@@ -709,6 +709,7 @@ constexpr ChineseEntry CHINESE_ENTRIES[]={
  {"Reading network folder", "正在读取网络文件夹", "正在讀取網路資料夾"},
  {"Pin", "固定", "釘選"},
  {"Controls Cemu's CPU execution mode, emulated timer rate, and hardware video decoding. Compatibility overrides should normally be applied per game.", "CPU 执行模式、模拟计时器速度和硬件视频解码。兼容性选项通常应按游戏单独设置。", "CPU 執行模式、模擬計時器速度和硬體視訊解碼。相容性選項通常應按遊戲單獨設定。"},
+ {"Controls Cemu's CPU execution mode and emulated timer rate. Compatibility overrides should normally be applied per game.", "CPU 执行模式和模拟计时器速度。兼容性选项通常应按游戏单独设置。", "CPU 執行模式和模擬計時器速度。相容性選項通常應按遊戲單獨設定。"},
  {"Controls presentation, shader compilation, image scaling, Wii U TV and GamePad layout, and Cemu's performance overlay.", "画面显示、着色器编译、图像缩放、Wii U 电视与 GamePad 画面布局以及性能信息。", "畫面顯示、著色器編譯、影像縮放、Wii U 電視與 GamePad 畫面配置以及效能資訊。"},
  {"Controls the Wii U TV and GamePad audio streams, their volume, and the balance between output latency and stability.", "Wii U 电视和 GamePad 的声音、音量，以及延迟与稳定性之间的平衡。", "Wii U 電視和 GamePad 的聲音、音量，以及延遲與穩定性之間的平衡。"},
  {"Selects the Wii U console language, emulated Wii U controller, local player count, rumble, stick dead zone, press-to-bind controller mappings, and Cemu's virtual USB portals for Skylanders, Disney Infinity, and LEGO Dimensions.", "Wii U 主机语言、模拟的手柄、玩家数量、振动、摇杆死区、按键映射，以及 Skylanders、Disney Infinity 和 LEGO Dimensions 的虚拟 USB 底座。", "Wii U 主機語言、模擬的控制器、玩家數量、震動、搖桿死區、按鍵對應，以及 Skylanders、Disney Infinity 和 LEGO Dimensions 的虛擬 USB 底座。"},

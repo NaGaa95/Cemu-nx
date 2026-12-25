@@ -418,7 +418,9 @@ static const Opt S_cpu[] = {
   O_CHOICE("CPU mode",         "cpuMode",       C_cpumode, "3"),
   O_CHOICE("CPU timer speed",  "TimerShiftFactor", C_timer, "3"),
   O_CHOICE("Idle CPU core sleeps", "idle_core_wait", C_bool, "true"),
+#ifndef __SWITCH2__
   O_CHOICE("Hardware video decoding",  "H264HardwareDecode", C_bool,    "true"),
+#endif
   O_STATUS_KEY("CPU cores",    "cpu-cores"),
 };
 static const Opt S_graphics[] = {
@@ -518,8 +520,10 @@ static const SettingHelpEntry SETTING_HELP[] = {
    "Changes the speed of the emulated CPU timer without increasing the Switch CPU clock. Some game-specific fixes need a different timer rate, but the normal 1x value is the safest default."},
   {"idle_core_wait", "CPU emulation",
    "The Wii U CPU core that runs most of a game sleeps while it has nothing to do, which leaves CPU time to graphics and audio. Turn it off if a game stutters or its sound crackles: the core then looks for work all the time."},
+#ifndef __SWITCH2__
   {"H264HardwareDecode", "Video playback",
    "Uses the Switch hardware video decoder for Wii U H.264 movies. Disable it only when troubleshooting broken or missing in-game video playback."},
+#endif
 
   {"Wrapper/Renderer", "Display backend",
    "Selects Vulkan, native " DEKO3D_NAME ", or OpenGL. LSFG frame generation is available with Vulkan and " DEKO3D_NAME "."},
@@ -4237,7 +4241,11 @@ static void showOptionHelp(const StaticDialogText &section,const Opt &option,con
 
 static const char *settingsScreenDescription(int screen) {
   switch(screen){
+#ifdef __SWITCH2__
+    case SCR_CPU: return "Controls Cemu's CPU execution mode and emulated timer rate. Compatibility overrides should normally be applied per game.";
+#else
     case SCR_CPU: return "Controls Cemu's CPU execution mode, emulated timer rate, and hardware video decoding. Compatibility overrides should normally be applied per game.";
+#endif
     case SCR_GRAPHICS: return "Controls presentation, shader compilation, image scaling, Wii U TV and GamePad layout, and Cemu's performance overlay.";
     case SCR_FRAMEGEN: return "Configures LSFG frame generation (Adaptive / Fixed 2x-4x) and independent open-source MAKO post-processing (Spatial Scaler and SMAA) for Vulkan and " DEKO3D_NAME ".";
     case SCR_AUDIO: return "Controls the Wii U TV and GamePad audio streams, their volume, and the balance between output latency and stability.";

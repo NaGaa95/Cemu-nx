@@ -665,7 +665,9 @@ else()
 endif()
 
 if (PLATFORM_SWITCH)
-	target_sources(CemuCafe PRIVATE OS/libs/h264_avc/H264DecBackendFFmpeg.cpp)
+	if (NOT NINTENDO_SWITCH2)
+		target_sources(CemuCafe PRIVATE OS/libs/h264_avc/H264DecBackendFFmpeg.cpp)
+	endif()
 	target_link_libraries(CemuCafe PRIVATE
 		CemuCommon
 		CemuGui

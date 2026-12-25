@@ -364,13 +364,14 @@ namespace H264
 	std::atomic_uint32_t sCurrentSessionHandle{ 1 };
 
 	H264DecoderBackend* CreateAVCDecoder();
-#ifdef __SWITCH__
+	// Not on the Switch 2: its decoder holds back ten pictures or more, and titles expect their first one by the sixth call
+#if defined(__SWITCH__) && !defined(__SWITCH2__)
 	H264DecoderBackend* CreateFFmpegDecoder();
 #endif
 
 	static H264DecoderBackend* CreateDecoder()
 	{
-#ifdef __SWITCH__
+#if defined(__SWITCH__) && !defined(__SWITCH2__)
 		if (GetConfig().h264_hardware_decode.GetValue())
 		{
 			if (H264DecoderBackend* decoder = CreateFFmpegDecoder())
