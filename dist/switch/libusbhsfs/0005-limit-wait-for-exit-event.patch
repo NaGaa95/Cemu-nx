@@ -1,0 +1,13 @@
+diff --git a/source/usbhsfs_manager.c b/source/usbhsfs_manager.c
+--- a/source/usbhsfs_manager.c
++++ b/source/usbhsfs_manager.c
+@@ -720,7 +720,8 @@
+     while(true)
+     {
+         /* Wait until an event is triggered. */
+-        rc = waitMulti(&idx, -1, usb_if_available_waiter, usb_if_state_change_waiter, thread_exit_waiter);
++        /* (with a limit: libnx's ueventSignal() can lose the wake-up, and the exit event is then only seen by the next wait) */
++        rc = waitMulti(&idx, 500000000, usb_if_available_waiter, usb_if_state_change_waiter, thread_exit_waiter);
+         if (R_FAILED(rc)) continue;
+ 
+ #ifdef DEBUG
