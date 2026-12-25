@@ -66,6 +66,9 @@ namespace Deko3D
 		}
 
 		UpdateCurrentFencePosition();
+		// The GPU is done with all of it: use the whole buffer, not just what is left behind the offset
+		if (m_current_offset == m_current_gpu_position)
+			m_current_offset = m_current_gpu_position = 0;
 		if (m_current_offset >= m_current_gpu_position)
 		{
 			const u32 remaining_bytes = m_size - m_current_offset;
@@ -126,7 +129,8 @@ namespace Deko3D
 		}
 
 		UpdateGPUPosition();
-		m_tracked_fences.emplace_back(counter, m_current_offset);
+		if (m_current_offset != m_current_gpu_position)
+			m_tracked_fences.emplace_back(counter, m_current_offset);
 	}
 
 	void DKStreamBuffer::UpdateGPUPosition()
