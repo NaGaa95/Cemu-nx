@@ -1,5 +1,6 @@
 #include <switch.h>
 #include <array>
+#include <cstdlib>
 #include <map>
 #include <mutex>
 #include <unordered_map>
@@ -46,6 +47,47 @@ namespace
 		return true;
 	}
 
+#if !defined(__SWITCH2__)
+	constexpr size_t kBlockSize = 0x200000;
+
+	Result MapView(const Jit& jit, CodeMapOperation operation, u64 permission, void*& address)
+	{
+		virtmemLock();
+		const uintptr_t found = reinterpret_cast<uintptr_t>(virtmemFindCodeMemory(jit.size + kBlockSize, 0x1000));
+		address = reinterpret_cast<void*>((found + kBlockSize - 1) & ~(kBlockSize - 1));
+		const Result rc = found ? svcControlCodeMemory(jit.handle, operation, address, jit.size, permission) :
+			MAKERESULT(Module_Libnx, LibnxError_OutOfMemory);
+		virtmemUnlock();
+		return rc;
+	}
+
+	// jitCreate with all of the memory's addresses at a multiple of 2 MiB, which is where Horizon uses pages of that size
+	Result CreateCodeMemory(Jit& jit, size_t size)
+	{
+		jit.type = JitType_CodeMemory;
+		jit.size = size;
+		jit.src_addr = std::aligned_alloc(kBlockSize, size);
+		if (!jit.src_addr)
+			return MAKERESULT(Module_Libnx, LibnxError_OutOfMemory);
+		Result rc = svcCreateCodeMemory(&jit.handle, jit.src_addr, size);
+		if (R_SUCCEEDED(rc))
+		{
+			rc = MapView(jit, CodeMapOperation_MapOwner, Perm_Rw, jit.rw_addr);
+			if (R_SUCCEEDED(rc))
+			{
+				rc = MapView(jit, CodeMapOperation_MapSlave, Perm_Rx, jit.rx_addr);
+				if (R_FAILED(rc))
+					svcControlCodeMemory(jit.handle, CodeMapOperation_UnmapOwner, jit.rw_addr, size, 0);
+			}
+			if (R_FAILED(rc))
+				svcCloseHandle(jit.handle);
+		}
+		if (R_FAILED(rc))
+			std::free(jit.src_addr);
+		return rc;
+	}
+#endif
+
 	bool CreateArena(size_t size)
 	{
 		if (s_arenaCount >= kMaxArenaCount)
@@ -53,35 +95,18 @@ namespace
 
 		JitArena& arena = s_arenas[s_arenaCount];
 		arena = {};
-		Result rc = jitCreate(&arena.jit, size);
 #if defined(__SWITCH2__)
 		// kaiHEN: the RX view is mapped from the start and each finished block is published (SwitchJit_FlushCode);
 		// jitTransitionToExecutable would publish the whole arena.
-		if (R_FAILED(rc))
-		{
-			arena = {};
-			return false;
-		}
+		const Result rc = jitCreate(&arena.jit, size);
 #else
-		if (R_FAILED(rc))
-		{
-			arena = {};
-			return false;
-		}
-		if (arena.jit.type != JitType_CodeMemory)
-		{
-			jitClose(&arena.jit);
-			arena = {};
-			return false;
-		}
-		rc = jitTransitionToExecutable(&arena.jit);
-		if (R_FAILED(rc))
-		{
-			jitClose(&arena.jit);
-			arena = {};
-			return false;
-		}
+		const Result rc = CreateCodeMemory(arena.jit, size);
 #endif
+		if (R_FAILED(rc))
+		{
+			arena = {};
+			return false;
+		}
 
 		arena.rwBase = static_cast<uint8_t*>(jitGetRwAddr(&arena.jit));
 		arena.rxBase = static_cast<uint8_t*>(jitGetRxAddr(&arena.jit));

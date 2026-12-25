@@ -336,6 +336,7 @@ namespace MemMapper
 namespace MemMapper
 {
 	static constexpr size_t kPageSize = 0x1000;
+	static constexpr size_t kBlockSize = 0x200000;
 
 	size_t GetPageSize() { return kPageSize; }
 
@@ -415,26 +416,48 @@ namespace MemMapper
 			return reservation ? address : nullptr;
 		}
 
-		bool takePoolSource(size_t size, void*& source)
+		// blockOffset: the source starts at the first address with this offset in a block
+		bool takePoolSource(size_t size, void*& source, uintptr_t blockOffset, size_t blockSize)
 		{
 			ensurePool();
+			const auto place = [&](uintptr_t address) { return address + ((blockOffset - address) & (blockSize - 1)); };
 			for (auto it = s_freePoolBlocks.begin(); it != s_freePoolBlocks.end(); ++it)
 			{
-				if (it->second < size)
+				const uintptr_t begin = it->first;
+				const uintptr_t end = begin + it->second;
+				const uintptr_t address = place(begin);
+				if (address > end || size > end - address)
 					continue;
-				const uintptr_t address = it->first;
-				const size_t blockSize = it->second;
 				s_freePoolBlocks.erase(it);
-				if (blockSize > size)
-					s_freePoolBlocks.emplace(address + size, blockSize - size);
+				if (address != begin)
+					s_freePoolBlocks.emplace(begin, address - begin);
+				if (address + size != end)
+					s_freePoolBlocks.emplace(address + size, end - address - size);
 				source = reinterpret_cast<void*>(address);
 				return true;
 			}
-			if (s_poolCursor == 0 || s_poolCursor > s_poolEnd || size > s_poolEnd - s_poolCursor)
+			if (s_poolCursor == 0)
 				return false;
-			source = reinterpret_cast<void*>(s_poolCursor);
-			s_poolCursor += size;
+			const uintptr_t address = place(s_poolCursor);
+			if (address > s_poolEnd || size > s_poolEnd - address)
+				return false;
+			if (address != s_poolCursor)
+				s_freePoolBlocks.emplace(s_poolCursor, address - s_poolCursor);
+			source = reinterpret_cast<void*>(address);
+			s_poolCursor = address + size;
 			return true;
+		}
+
+		bool takePoolSource(size_t size, void*& source)
+		{
+			return takePoolSource(size, source, 0, kPageSize);
+		}
+
+		// Horizon uses 2 MiB pages where the source and the destination have the same offset in a block
+		bool takePoolSourceFor(const void* dst, size_t size, void*& source)
+		{
+			return (size >= kBlockSize && takePoolSource(size, source, reinterpret_cast<uintptr_t>(dst), kBlockSize)) ||
+				takePoolSource(size, source);
 		}
 
 		void releasePoolSource(void* source, size_t size)
@@ -509,7 +532,7 @@ namespace MemMapper
 				return false;
 			void* source = nullptr;
 			bool heapSource = false;
-			if (!takePoolSource(size, source))
+			if (!takePoolSourceFor(dst, size, source))
 			{
 				if (allowHeapSource)
 				{
@@ -594,7 +617,7 @@ namespace MemMapper
 			if ((reinterpret_cast<uintptr_t>(dst) & (kPageSize - 1)) != 0 || !alignToPage(size, size))
 				return false;
 			void* source = nullptr;
-			if (!takePoolSource(size, source))
+			if (!takePoolSourceFor(dst, size, source))
 			{
 				std::snprintf(s_guestBackingNote, sizeof(s_guestBackingNote),
 					"MEM2 mapping failed (no pool run for %lluMB)", (unsigned long long)(size >> 20));
