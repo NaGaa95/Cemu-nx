@@ -117,9 +117,7 @@ void* Deko3DRenderer::texture_acquireTextureUploadBuffer(uint32 size)
 	else
 	{
 		const u32 bytes = AlignUp(size, DK_MEMBLOCK_ALIGNMENT);
-		auto block = dk::MemBlockMaker{g_dk_context->GetDevice(), bytes}
-						 .setFlags(DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)
-						 .create();
+		auto block = CreateMemBlock(bytes, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached);
 		if (!block)
 			throw std::bad_alloc();
 		allocation = {block.getCpuAddr(), block.getGpuAddr(), size};
@@ -314,11 +312,9 @@ class Deko3DRenderer::State::Readback final : public LatteTextureReadbackInfo
 	{
 		m_rowPitch = GetCopyRowPitch(view);
 		m_image_size = GetCopyImageSize(view, m_rowPitch);
-		m_memory = dk::MemBlockMaker{g_dk_context->GetDevice(), AlignUp(m_image_size, DK_MEMBLOCK_ALIGNMENT)}
-					   .setFlags(DkMemBlockFlags_CpuCached | DkMemBlockFlags_GpuCached)
-					   .create();
+		m_memory = CreateMemBlock(AlignUp(m_image_size, DK_MEMBLOCK_ALIGNMENT), DkMemBlockFlags_CpuCached | DkMemBlockFlags_GpuCached);
 		if (!m_memory)
-			throw std::bad_alloc();
+			return;
 		MemoryTracker::RegisterMemBlock(m_memory, "readback");
 		m_memory.flushCpuCache(0, m_memory.getSize()); // (no line may be written back over the GPU's copy)
 	}
@@ -326,6 +322,10 @@ class Deko3DRenderer::State::Readback final : public LatteTextureReadbackInfo
 	{
 		MemoryTracker::UnregisterMemBlock(m_memory);
 		DeferMemBlockDestruction(std::move(m_memory));
+	}
+	bool HasMemory() const
+	{
+		return !!m_memory;
 	}
 	void StartTransfer() override
 	{
@@ -379,7 +379,8 @@ LatteTextureReadbackInfo* Deko3DRenderer::texture_createReadback(LatteTextureVie
 	if (texture->hostFormat.isAlternateFormat ||
 		(texture->IsCompressedFormat() && Latte::GetHWFormat(texture->format) != Latte::E_HWFMT::HWFMT_BC1))
 		return nullptr;
-	return new State::Readback(*m_state, static_cast<LatteTextureViewDK*>(view));
+	auto readback = std::make_unique<State::Readback>(*m_state, static_cast<LatteTextureViewDK*>(view));
+	return readback->HasMemory() ? readback.release() : nullptr;
 }
 
 void Deko3DRenderer::HandleScreenshotRequest(LatteTextureView* base, bool padView)

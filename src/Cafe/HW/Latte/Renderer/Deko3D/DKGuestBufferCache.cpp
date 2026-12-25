@@ -13,7 +13,7 @@ namespace Deko3D
 		: m_heap(nullptr, size), m_size(size), m_generations(PAGE_COUNT * 2)
 	{
 		m_memory = dk::MemBlockMaker{g_dk_context->GetDevice(), size}
-			.setFlags(DkMemBlockFlags_CpuCached | DkMemBlockFlags_GpuCached).create();
+			.setFlags(DkMemBlockFlags_CpuCached | DkMemBlockFlags_GpuCached).tryCreate();
 		if (!m_memory)
 			throw std::bad_alloc();
 		MemoryTracker::RegisterMemBlock(m_memory, "guest buffer snapshots");

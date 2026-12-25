@@ -45,9 +45,7 @@ namespace Deko3D
 			const u32 aligned = AlignUp(size, static_cast<u32>(DK_MEMBLOCK_ALIGNMENT));
 			if (aligned == 0)
 				return {};
-			dk::UniqueMemBlock block = dk::MemBlockMaker{g_dk_context->GetDevice(), aligned}
-										   .setFlags(flags)
-										   .create();
+			dk::UniqueMemBlock block = CreateMemBlock(aligned, flags);
 			if (block)
 				MemoryTracker::RegisterMemBlock(block, label);
 			return std::move(block);

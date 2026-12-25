@@ -68,7 +68,7 @@ Deko3DRenderer::Deko3DRenderer() : Renderer(RendererAPI::Deko3D), m_state(std::m
 		const u32 samplerBytes = AlignUp(NUM_SAMPLER_DESCRIPTORS * sizeof(DkSamplerDescriptor), DK_MEMBLOCK_ALIGNMENT);
 		state.samplers = dk::MemBlockMaker{g_dk_context->GetDevice(), samplerBytes}
 							 .setFlags(DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)
-							 .create();
+							 .tryCreate();
 		if (!state.display || !state.uploads || !state.dynamic || !state.descriptors || !state.samplers)
 			throw std::bad_alloc();
 		MemoryTracker::RegisterMemBlock(state.samplers, "sampler descriptors");
@@ -245,9 +245,7 @@ UploadAllocation Deko3DRenderer::State::Allocate(uint32 bytes, uint32 alignment)
 	else
 	{
 		const u32 size = AlignUp(bytes, DK_MEMBLOCK_ALIGNMENT);
-		auto block = dk::MemBlockMaker{g_dk_context->GetDevice(), size}
-						 .setFlags(DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)
-						 .create();
+		auto block = CreateMemBlock(size, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached);
 		if (!block)
 			throw std::bad_alloc();
 		result = {block.getCpuAddr(), block.getGpuAddr(), bytes};

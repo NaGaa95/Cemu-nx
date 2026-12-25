@@ -95,9 +95,7 @@ namespace Deko3D
 			if (rounded == 0 || rounded > backend::max_memory_block_bytes)
 				return {};
 
-			dk::UniqueMemBlock block = dk::MemBlockMaker{g_dk_context->GetDevice(), static_cast<u32>(rounded)}
-										   .setFlags(flags)
-										   .create();
+			dk::UniqueMemBlock block = CreateMemBlock(static_cast<u32>(rounded), flags);
 			if (block)
 				MemoryTracker::RegisterMemBlock(block, std::move(label));
 			return std::move(block);

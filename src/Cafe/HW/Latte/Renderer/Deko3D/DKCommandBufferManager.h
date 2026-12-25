@@ -101,4 +101,7 @@ namespace Deko3D
 	extern std::unique_ptr<DKCommandBufferManager> g_dk_command_buffer_mgr;
 
 	void DeferMemBlockDestruction(dk::UniqueMemBlock block);
+
+	// Returns an empty block without enough memory. create() would end the program instead.
+	dk::UniqueMemBlock CreateMemBlock(u32 size, u32 flags);
 } // namespace Deko3D

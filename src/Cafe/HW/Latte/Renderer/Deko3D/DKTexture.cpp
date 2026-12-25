@@ -1,4 +1,5 @@
 #include "DKTexture.h"
+#include "Cafe/HW/Latte/Renderer/Renderer.h"
 #include "config/CemuConfig.h"
 
 namespace Deko3D
@@ -126,8 +127,25 @@ namespace Deko3D
 							 dim == Latte::E_DIM::DIM_CUBEMAP || dim == Latte::E_DIM::DIM_3D;
 		const bool loaded = hostFormat.decoder && !overwriteInfo.hasResolutionOverwrite && !overwriteInfo.hasFormatOverwrite &&
 							(layered || effectiveDepth == 1);
-		image = DKImage::Create(effectiveWidth, effectiveHeight, hostFormat.format, flags,
-								type, effectiveDepth, mipLevels, !loaded);
+		const auto create = [&] {
+			image = DKImage::Create(effectiveWidth, effectiveHeight, hostFormat.format, flags,
+									type, effectiveDepth, mipLevels, !loaded);
+			return image != nullptr;
+		};
+		if (!create())
+		{
+			// Textures that the game didn't use lately and that can be loaded again make room, 20 at a time.
+			std::vector<LatteTexture*> unused = LatteTC_GetDeleteableTextures();
+			while (!unused.empty())
+			{
+				const size_t count = std::min<size_t>(unused.size(), 20);
+				std::for_each_n(unused.begin(), count, LatteTexture_Delete);
+				unused.erase(unused.begin(), unused.begin() + count);
+				g_renderer->Flush(true);
+				if (create())
+					break;
+			}
+		}
 		if (!image)
 			throw std::runtime_error("Deko3D could not allocate a texture");
 	}

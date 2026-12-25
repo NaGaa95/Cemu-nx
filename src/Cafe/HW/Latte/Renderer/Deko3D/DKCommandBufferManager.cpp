@@ -34,9 +34,7 @@ namespace Deko3D
 		if (!chunk.block || chunk.size < size)
 		{
 			MemoryTracker::UnregisterMemBlock(chunk.block);
-			chunk.block = dk::MemBlockMaker{g_dk_context->GetDevice(), size}
-							  .setFlags(DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)
-							  .create();
+			chunk.block = CreateMemBlock(size, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached);
 			if (!chunk.block)
 				throw std::bad_alloc();
 			chunk.size = size;
@@ -93,7 +91,7 @@ namespace Deko3D
 
 		m_command_memory = dk::MemBlockMaker{device, total_size}
 							   .setFlags(DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)
-							   .create();
+							   .tryCreate();
 		if (!m_command_memory)
 		{
 			cemuLog_log(LogType::Force, "deko3d: failed to allocate {} bytes of command memory", total_size);
@@ -297,5 +295,18 @@ namespace Deko3D
 			auto shared = std::make_shared<dk::UniqueMemBlock>(std::move(block));
 			g_dk_command_buffer_mgr->DeferCleanup([shared]() {});
 		}
+	}
+
+	dk::UniqueMemBlock CreateMemBlock(u32 size, u32 flags)
+	{
+		const auto maker = dk::MemBlockMaker{g_dk_context->GetDevice(), size}.setFlags(flags);
+		dk::UniqueMemBlock block = maker.tryCreate();
+		if (!block)
+		{
+			// What was dropped lately is freed when the GPU has finished the submitted work.
+			g_dk_command_buffer_mgr->WaitForFenceCounter(g_dk_command_buffer_mgr->GetCurrentFenceCounter() - 1);
+			block = maker.tryCreate();
+		}
+		return std::move(block);
 	}
 } // namespace Deko3D

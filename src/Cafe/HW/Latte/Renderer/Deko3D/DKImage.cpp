@@ -19,7 +19,7 @@ namespace Deko3D
 	{
 		SharedBlock() : heap(nullptr, SHARED_BLOCK_SIZE)
 		{
-			memory = dk::MemBlockMaker{g_dk_context->GetDevice(), SHARED_BLOCK_SIZE}.setFlags(IMAGE_BLOCK_FLAGS).create();
+			memory = dk::MemBlockMaker{g_dk_context->GetDevice(), SHARED_BLOCK_SIZE}.setFlags(IMAGE_BLOCK_FLAGS).tryCreate();
 			MemoryTracker::RegisterMemBlock(memory, "images");
 		}
 		~SharedBlock()
@@ -73,9 +73,7 @@ namespace Deko3D
 							result->AllocateShared(static_cast<u32>(result->m_layout.getSize()), alignment);
 		if (!shared)
 		{
-			result->m_memory = dk::MemBlockMaker{g_dk_context->GetDevice(), static_cast<u32>(size)}
-								   .setFlags(IMAGE_BLOCK_FLAGS | (zeroFill ? DkMemBlockFlags_ZeroFillInit : 0))
-								   .create();
+			result->m_memory = CreateMemBlock(static_cast<u32>(size), IMAGE_BLOCK_FLAGS | (zeroFill ? DkMemBlockFlags_ZeroFillInit : 0));
 			if (!result->m_memory)
 				return nullptr;
 			MemoryTracker::RegisterMemBlock(result->m_memory, "image");

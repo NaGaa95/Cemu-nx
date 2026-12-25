@@ -35,7 +35,7 @@ namespace Deko3D
 
 		m_memblock = dk::MemBlockMaker{g_dk_context->GetDevice(), m_size}
 						 .setFlags(DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)
-						 .create();
+						 .tryCreate();
 		if (!m_memblock)
 		{
 			cemuLog_log(LogType::Force, "deko3d: failed to allocate the {} byte '{}' stream buffer", m_size,

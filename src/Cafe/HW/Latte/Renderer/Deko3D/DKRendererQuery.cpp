@@ -12,9 +12,7 @@ namespace Deko3D
 		static constexpr u32 Stride = 32;
 		QueryPool()
 		{
-			memory = dk::MemBlockMaker{g_dk_context->GetDevice(), Count * Stride}
-						 .setFlags(DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached)
-						 .create();
+			memory = CreateMemBlock(Count * Stride, DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached);
 			if (!memory)
 				throw std::bad_alloc();
 			MemoryTracker::RegisterMemBlock(memory, "occlusion queries");

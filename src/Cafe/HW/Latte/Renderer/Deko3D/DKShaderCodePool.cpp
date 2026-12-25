@@ -19,7 +19,7 @@ namespace Deko3D
 		explicit Block(u32 size) : heap(nullptr, size - DK_SHADER_CODE_UNUSABLE_SIZE)
 		{
 			memory = dk::MemBlockMaker{g_dk_context->GetDevice(), size}
-				.setFlags(DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached | DkMemBlockFlags_Code).create();
+				.setFlags(DkMemBlockFlags_CpuUncached | DkMemBlockFlags_GpuCached | DkMemBlockFlags_Code).tryCreate();
 			if (!memory)
 				throw std::bad_alloc();
 			MemoryTracker::RegisterMemBlock(memory, "shader code pool");

@@ -22,12 +22,12 @@ void Deko3DRenderer::bufferCache_init(sint32 size)
 		!state.importedSize || (state.importedSize & (DK_MEMBLOCK_ALIGNMENT - 1)))
 		throw SwitchLaunch::Failure(SwitchLaunch::Error::HostMemoryUnavailable, "MEM2 does not satisfy the Deko3D import alignment");
 	state.zeroBuffer = dk::MemBlockMaker{g_dk_context->GetDevice(), DK_MEMBLOCK_ALIGNMENT}
-		.setFlags(DkMemBlockFlags_GpuCached | DkMemBlockFlags_ZeroFillInit).create();
+		.setFlags(DkMemBlockFlags_GpuCached | DkMemBlockFlags_ZeroFillInit).tryCreate();
 	if (!state.zeroBuffer)
 		throw std::bad_alloc();
 	MemoryTracker::RegisterMemBlock(state.zeroBuffer, "null vertex and uniform data");
 	state.importedMemory = dk::MemBlockMaker{g_dk_context->GetDevice(), state.importedSize}
-		.setStorage(memory).setFlags(DkMemBlockFlags_CpuCached | DkMemBlockFlags_GpuCached).create();
+		.setStorage(memory).setFlags(DkMemBlockFlags_CpuCached | DkMemBlockFlags_GpuCached).tryCreate();
 	if (!state.importedMemory)
 		throw SwitchLaunch::Failure(SwitchLaunch::Error::HostMemoryUnavailable, "Deko3D could not import MEM2");
 	MemoryTracker::RegisterMemBlock(state.importedMemory, "imported Wii U MEM2");
@@ -220,9 +220,7 @@ void Deko3DRenderer::streamout_setupXfbBuffer(uint32 index, sint32 offset, uint3
 {
 	if (!m_state->streamout)
 	{
-		m_state->streamout = dk::MemBlockMaker{g_dk_context->GetDevice(), static_cast<u32>(LatteStreamout_GetRingBufferSize())}
-								 .setFlags(DkMemBlockFlags_GpuCached | DkMemBlockFlags_ZeroFillInit)
-								 .create();
+		m_state->streamout = CreateMemBlock(LatteStreamout_GetRingBufferSize(), DkMemBlockFlags_GpuCached | DkMemBlockFlags_ZeroFillInit);
 		if (!m_state->streamout)
 			throw std::bad_alloc();
 		MemoryTracker::RegisterMemBlock(m_state->streamout, "streamout");

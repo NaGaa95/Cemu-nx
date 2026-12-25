@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "DKSwapChain.h"
+#include "DKCommandBufferManager.h"
 #include "DKContext.h"
 #include "DKMemoryTracker.h"
 #include "platform/switch/SwitchPlatform.h"
@@ -41,9 +42,7 @@ namespace Deko3D
 		const u64 size = AlignUp(stride * m_imageCount, DK_MEMBLOCK_ALIGNMENT);
 		if (size > std::numeric_limits<u32>::max())
 			return false;
-		m_memory = dk::MemBlockMaker{g_dk_context->GetDevice(), static_cast<u32>(size)}
-					   .setFlags(DkMemBlockFlags_GpuCached | DkMemBlockFlags_Image)
-					   .create();
+		m_memory = CreateMemBlock(static_cast<u32>(size), DkMemBlockFlags_GpuCached | DkMemBlockFlags_Image);
 		if (!m_memory)
 			return false;
 		MemoryTracker::RegisterMemBlock(m_memory, "swapchain");
