@@ -6,6 +6,8 @@
 #include "lsfg-vk-common/vulkan/vulkan.hpp"
 
 #include <bitset>
+#include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <vector>
 
@@ -176,4 +178,54 @@ Image::Image(const vk::Vulkan& vk,
             format
         )),
         extent(extent) {
+}
+
+std::vector<Image> Image::createPool(const vk::Vulkan& vk,
+        const std::vector<Desc>& descs, VkImageUsageFlags usage,
+        ls::owned_ptr<VkDeviceMemory>& memory) {
+    std::vector<Image> images;
+    std::vector<VkDeviceSize> offsets;
+    images.reserve(descs.size());
+    offsets.reserve(descs.size());
+
+    VkDeviceSize size{};
+    uint32_t types = UINT32_MAX;
+    for (const Desc& desc : descs) {
+        Image& image = images.emplace_back(Image());
+        image.image = createImage(vk, desc.extent, desc.format, usage, false, {});
+        image.extent = desc.extent;
+
+        VkMemoryRequirements reqs{};
+        vk.df().GetImageMemoryRequirements(vk.dev(), *image.image, &reqs);
+        types &= reqs.memoryTypeBits;
+        offsets.push_back((size + reqs.alignment - 1) / reqs.alignment * reqs.alignment);
+        size = offsets.back() + reqs.size;
+    }
+
+    const auto mti = vk.findMemoryTypeIndex(types, false);
+    if (!mti.has_value())
+        throw ls::vulkan_error("no suitable memory type found for images");
+    const VkMemoryAllocateInfo memoryInfo{
+        .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+        .allocationSize = size,
+        .memoryTypeIndex = *mti
+    };
+    VkDeviceMemory handle{};
+    auto res = vk.df().AllocateMemory(vk.dev(), &memoryInfo, VK_NULL_HANDLE, &handle);
+    if (res != VK_SUCCESS)
+        throw ls::vulkan_error(res, "vkAllocateMemory() failed");
+    memory = ls::owned_ptr<VkDeviceMemory>(
+        new VkDeviceMemory(handle),
+        [dev = vk.dev(), defunc = vk.df().FreeMemory](VkDeviceMemory& memory) {
+            defunc(dev, memory, VK_NULL_HANDLE);
+        }
+    );
+
+    for (size_t i = 0; i < images.size(); ++i) {
+        res = vk.df().BindImageMemory(vk.dev(), *images.at(i).image, handle, offsets.at(i));
+        if (res != VK_SUCCESS)
+            throw ls::vulkan_error(res, "vkBindImageMemory() failed");
+        images.at(i).view = createImageView(vk, *images.at(i).image, descs.at(i).format);
+    }
+    return images;
 }

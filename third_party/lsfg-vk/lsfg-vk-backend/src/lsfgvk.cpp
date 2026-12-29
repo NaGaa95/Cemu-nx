@@ -17,11 +17,13 @@
 #include "shaderchains/alpha1.hpp"
 #include "shaderchains/beta0.hpp"
 #include "shaderchains/beta1.hpp"
+#include "shaderchains/chain.hpp"
 #include "shaderchains/delta0.hpp"
 #include "shaderchains/delta1.hpp"
 #include "shaderchains/gamma0.hpp"
 #include "shaderchains/gamma1.hpp"
 #include "shaderchains/generate.hpp"
+#include "shaderchains/lsfg4.hpp"
 #include "shaderchains/mipmaps.hpp"
 
 #include <algorithm>
@@ -69,14 +71,19 @@ namespace lsfgvk::backend {
         /// create on an application-owned Vulkan device
         InstanceImpl(const BorrowedDevice& device,
             const std::filesystem::path& shaderDllPath,
-            bool allowLowPrecision);
+            bool allowLowPrecision, bool allowLsfg4);
 
         /// get the Vulkan instance
         /// @return the Vulkan instance
         [[nodiscard]] const auto& getVulkan() const { return this->vk; }
         /// get the shader registry
-        /// @return the shader registry
-        [[nodiscard]] const auto& getShaderRegistry() const { return this->shaders; }
+        /// @return the shader registry of LSFG 3.1, unless LSFG 4 is used
+        [[nodiscard]] const auto& getShaderRegistry() const { return *this->shaders; }
+        /// get the shaders of LSFG 4
+        /// @return the shaders, or nullptr if LSFG 3.1 is used
+        [[nodiscard]] const Lsfg4Shaders* getLsfg4Shaders() const {
+            return this->lsfg4Shaders ? &*this->lsfg4Shaders : nullptr;
+        }
 #ifdef LSFGVK_TESTING_RENDERDOC
         /// get the RenderDoc API
         /// @return the RenderDoc API
@@ -89,12 +96,54 @@ namespace lsfgvk::backend {
         InstanceImpl& operator=(InstanceImpl&&) = default;
         ~InstanceImpl();
     private:
+        void loadShaders(const std::filesystem::path& shaderDllPath, bool allowLowPrecision, bool allowLsfg4);
+
         vk::Vulkan vk;
-        ShaderRegistry shaders;
+        std::optional<ShaderRegistry> shaders;
+        std::optional<Lsfg4Shaders> lsfg4Shaders;
 
 #ifdef LSFGVK_TESTING_RENDERDOC
         std::optional<RENDERDOC_API_1_6_0> renderdoc;
 #endif
+    };
+
+    /// LSFG 3.1
+    class Lsfg3 final : public Chain {
+    public:
+        /// create the images and passes
+        /// @param ctx context data
+        /// @param sourceImages pair of source images
+        /// @param destImages the generated images
+        /// @param images every image that has to be brought into the general layout
+        Lsfg3(Ctx ctx, const std::pair<vk::Image, vk::Image>& sourceImages,
+            const std::vector<vk::Image>& destImages, std::vector<VkImage>& images);
+
+        /// clear the black image, once it is in the general layout
+        void clear(const vk::CommandBuffer& cmd) const;
+
+        void recordShared(const vk::CommandBuffer& cmd, size_t idx) override;
+        void recordGenerated(const vk::CommandBuffer& cmd, size_t idx, size_t image) override;
+        void setTimestamp(const vk::CommandBuffer& cmd, size_t image, float timestamp) override;
+    private:
+        vk::Image blackImage;
+        Ctx ctx;
+
+        Mipmaps mipmaps;
+        std::array<Alpha0, 7> alpha0;
+        std::array<Alpha1, 7> alpha1;
+        Beta0 beta0;
+        Beta1 beta1;
+        struct Pass {
+            std::vector<Gamma0> gamma0;
+            std::vector<Gamma1> gamma1;
+
+            std::vector<Delta0> delta0;
+            std::vector<Delta1> delta1;
+            ls::lazy<Generate> generate;
+        };
+        std::vector<Pass> passes;
+        std::vector<float> cachedTimestamps;
+        std::vector<vk::Barrier> scratchBarriers;
     };
 
     /// context class
@@ -139,7 +188,6 @@ namespace lsfgvk::backend {
 
         std::pair<vk::Image, vk::Image> sourceImages;
         std::vector<vk::Image> destImages;
-        vk::Image blackImage;
 
         vk::TimelineSemaphore syncSemaphore; // imported
         vk::TimelineSemaphore prepassSemaphore;
@@ -149,24 +197,8 @@ namespace lsfgvk::backend {
         std::vector<vk::CommandBuffer> cmdbufs;
         vk::Fence cmdbufFence;
 
-        Ctx ctx;
-
-        Mipmaps mipmaps;
-        std::array<Alpha0, 7> alpha0;
-        std::array<Alpha1, 7> alpha1;
-        Beta0 beta0;
-        Beta1 beta1;
-        struct Pass {
-            std::vector<Gamma0> gamma0;
-            std::vector<Gamma1> gamma1;
-
-            std::vector<Delta0> delta0;
-            std::vector<Delta1> delta1;
-            ls::lazy<Generate> generate;
-        };
-        std::vector<Pass> passes;
-        std::vector<float> cachedTimestamps;
-        std::vector<vk::Barrier> scratchBarriers;
+        ls::R<const vk::Vulkan> vk;
+        std::unique_ptr<Chain> chain;
     };
 }
 
@@ -227,10 +259,14 @@ Instance::Instance(
 Instance::Instance(
         const BorrowedDevice& device,
         const std::filesystem::path& shaderDllPath,
-        bool allowLowPrecision) {
+        bool allowLowPrecision, bool allowLsfg4) {
     this->m_impl = std::make_unique<InstanceImpl>(
-        device, shaderDllPath, allowLowPrecision
+        device, shaderDllPath, allowLowPrecision, allowLsfg4
     );
+}
+
+bool Instance::usesLsfg4() const {
+    return this->m_impl->getLsfg4Shaders() != nullptr;
 }
 
 namespace {
@@ -282,27 +318,6 @@ namespace {
             throw backend::error("Unable to borrow Vulkan device", e);
         }
     }
-    /// build a shader registry
-    ShaderRegistry createShaderRegistry(vk::Vulkan& vk,
-            const std::filesystem::path& shaderDllPath,
-            bool allowLowPrecision) {
-        std::unordered_map<uint32_t, std::vector<uint8_t>> resources{};
-
-        try {
-            resources = backend::extractResourcesFromDLL(shaderDllPath);
-        } catch (const std::exception& e) {
-            throw backend::error("Unable to parse Lossless Scaling DLL", e);
-        }
-
-        try {
-            return backend::buildShaderRegistry(
-                vk, allowLowPrecision && vk.supportsFP16(),
-                resources
-            );
-        } catch (const std::exception& e) {
-            throw backend::error("Unable to build shader registry", e);
-        }
-    }
 #ifdef LSFGVK_TESTING_RENDERDOC
     /// load RenderDoc integration
     std::optional<RENDERDOC_API_1_6_0> loadRenderDocIntegration() {
@@ -328,9 +343,8 @@ namespace {
 InstanceImpl::InstanceImpl(vk::PhysicalDeviceSelector selectPhysicalDevice,
             const std::filesystem::path& shaderDllPath,
             bool allowLowPrecision)
-        : vk(createVulkanInstance(selectPhysicalDevice)),
-        shaders(createShaderRegistry(this->vk, shaderDllPath,
-            allowLowPrecision && vk.supportsFP16())) {
+        : vk(createVulkanInstance(selectPhysicalDevice)) {
+    this->loadShaders(shaderDllPath, allowLowPrecision, false);
 #ifdef LSFGVK_TESTING_RENDERDOC
     this->renderdoc = loadRenderDocIntegration();
 #endif
@@ -338,10 +352,29 @@ InstanceImpl::InstanceImpl(vk::PhysicalDeviceSelector selectPhysicalDevice,
 
 InstanceImpl::InstanceImpl(const BorrowedDevice& device,
             const std::filesystem::path& shaderDllPath,
-            bool allowLowPrecision)
-        : vk(createBorrowedVulkan(device)),
-        shaders(createShaderRegistry(this->vk, shaderDllPath,
-            allowLowPrecision && vk.supportsFP16())) {
+            bool allowLowPrecision, bool allowLsfg4)
+        : vk(createBorrowedVulkan(device)) {
+    this->loadShaders(shaderDllPath, allowLowPrecision, allowLsfg4);
+}
+
+void InstanceImpl::loadShaders(const std::filesystem::path& shaderDllPath,
+        bool allowLowPrecision, bool allowLsfg4) {
+    std::unordered_map<uint32_t, std::vector<uint8_t>> resources{};
+    try {
+        resources = backend::extractResourcesFromDLL(shaderDllPath);
+    } catch (const std::exception& e) {
+        throw backend::error("Unable to parse Lossless Scaling DLL", e);
+    }
+
+    try {
+        if (allowLsfg4 && backend::hasLsfg4(resources))
+            this->lsfg4Shaders.emplace(backend::buildLsfg4Shaders(this->vk, resources));
+        else
+            this->shaders.emplace(backend::buildShaderRegistry(
+                this->vk, allowLowPrecision && this->vk.supportsFP16(), resources));
+    } catch (const std::exception& e) {
+        throw backend::error("Unable to build shader registry", e);
+    }
 }
 
 Context& Instance::openContext(std::pair<int, int> sourceFds, const std::vector<int>& destFds,
@@ -570,19 +603,10 @@ ContextImpl::ContextImpl(const InstanceImpl& instance,
         extent, hdr, flow, perf) {
 }
 
-ContextImpl::ContextImpl(const InstanceImpl& instance,
-            std::pair<vk::Image, vk::Image> sourceImagesArg,
-            std::vector<vk::Image> destImagesArg,
-            vk::TimelineSemaphore syncSemaphoreArg,
-            VkExtent2D extent, bool hdr, float flow, bool perf) :
-        sourceImages(std::move(sourceImagesArg)),
-        destImages(std::move(destImagesArg)),
-        blackImage(createBlackImage(instance.getVulkan())),
-        syncSemaphore(std::move(syncSemaphoreArg)),
-        prepassSemaphore(createPrepassSemaphore(instance.getVulkan())),
-        cmdbufs(createCommandBuffers(instance.getVulkan(), this->destImages.size() + 1)),
-        cmdbufFence(instance.getVulkan()),
-        ctx(createCtx(instance, extent, hdr, flow, perf, this->destImages.size())),
+Lsfg3::Lsfg3(Ctx ctxArg, const std::pair<vk::Image, vk::Image>& sourceImages,
+            const std::vector<vk::Image>& destImages, std::vector<VkImage>& images) :
+        blackImage(createBlackImage(ctxArg.vk)),
+        ctx(std::move(ctxArg)),
         mipmaps(ctx, sourceImages),
         alpha0{
             Alpha0(ctx, mipmaps.getImages().at(0)),
@@ -665,25 +689,22 @@ ContextImpl::ContextImpl(const InstanceImpl& instance,
         }
 
         pass.generate.emplace(ctx, i,
-            this->sourceImages,
+            sourceImages,
             pass.gamma1.at(6).getImage(),
             pass.delta1.at(2).getImage0(),
             pass.delta1.at(2).getImage1(),
-            this->destImages.at(i)
+            destImages.at(i)
         );
     }
 
-    this->cachedTimestamps.reserve(this->destImages.size());
-    for (size_t i = 0; i < this->destImages.size(); ++i)
+    this->cachedTimestamps.reserve(destImages.size());
+    for (size_t i = 0; i < destImages.size(); ++i)
         this->cachedTimestamps.push_back(
-            backend::getDefaultConstantBuffer(i, this->destImages.size(), flow).timestamp);
+            backend::getDefaultConstantBuffer(i, destImages.size(), this->ctx.flow).timestamp);
     this->scratchBarriers.reserve(64);
 
-    // initialize all images
-    std::vector<VkImage> images{};
+    // collect all images
     images.push_back(this->blackImage.handle());
-    for (const auto& image : this->destImages)
-        images.push_back(image.handle());
     mipmaps.prepare(images);
     for (size_t i = 0; i < 7; ++i) {
         alpha0.at(i).prepare(images);
@@ -700,6 +721,58 @@ ContextImpl::ContextImpl(const InstanceImpl& instance,
             pass.delta0.at(i - 4).prepare(images);
             pass.delta1.at(i - 4).prepare(images);
         }
+    }
+}
+
+void Lsfg3::clear(const vk::CommandBuffer& cmdbuf) const {
+    cmdbuf.clearColorImage(ctx.vk, this->blackImage, VkClearColorValue{});
+    cmdbuf.insertBarriers(ctx.vk, {
+        vk::Barrier{
+            .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+            .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+            .dstAccessMask = VK_ACCESS_SHADER_READ_BIT,
+            .oldLayout = VK_IMAGE_LAYOUT_GENERAL,
+            .newLayout = VK_IMAGE_LAYOUT_GENERAL,
+            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .image = this->blackImage.handle(),
+            .subresourceRange = {
+                .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+                .levelCount = 1,
+                .layerCount = 1
+            }
+        }
+    });
+}
+
+ContextImpl::ContextImpl(const InstanceImpl& instance,
+            std::pair<vk::Image, vk::Image> sourceImagesArg,
+            std::vector<vk::Image> destImagesArg,
+            vk::TimelineSemaphore syncSemaphoreArg,
+            VkExtent2D extent, bool hdr, float flow, bool perf) :
+        sourceImages(std::move(sourceImagesArg)),
+        destImages(std::move(destImagesArg)),
+        syncSemaphore(std::move(syncSemaphoreArg)),
+        prepassSemaphore(createPrepassSemaphore(instance.getVulkan())),
+        cmdbufs(createCommandBuffers(instance.getVulkan(), this->destImages.size() + 1)),
+        cmdbufFence(instance.getVulkan()),
+        vk(std::cref(instance.getVulkan())) {
+    std::vector<VkImage> images{};
+    for (const auto& image : this->destImages)
+        images.push_back(image.handle());
+
+    std::function<void(const vk::CommandBuffer&)> clear;
+    if (const auto* shaders = instance.getLsfg4Shaders()) {
+        auto lsfg4 = std::make_unique<Lsfg4>(this->vk, *shaders, this->sourceImages, this->destImages,
+            extent, hdr, flow, perf, images);
+        clear = [chain = lsfg4.get()](const vk::CommandBuffer& cmdbuf) { chain->clear(cmdbuf); };
+        this->chain = std::move(lsfg4);
+    } else {
+        auto lsfg3 = std::make_unique<Lsfg3>(
+            createCtx(instance, extent, hdr, flow, perf, this->destImages.size()),
+            this->sourceImages, this->destImages, images);
+        clear = [chain = lsfg3.get()](const vk::CommandBuffer& cmdbuf) { chain->clear(cmdbuf); };
+        this->chain = std::move(lsfg3);
     }
 
     std::vector<vk::Barrier> barriers{};
@@ -721,29 +794,12 @@ ContextImpl::ContextImpl(const InstanceImpl& instance,
         });
     }
 
-    const vk::CommandBuffer cmdbuf{ctx.vk};
-    cmdbuf.begin(ctx.vk);
-    cmdbuf.insertBarriers(ctx.vk, barriers);
-    cmdbuf.clearColorImage(ctx.vk, this->blackImage, VkClearColorValue{});
-    cmdbuf.insertBarriers(ctx.vk, {
-        vk::Barrier{
-            .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
-            .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
-            .dstAccessMask = VK_ACCESS_SHADER_READ_BIT,
-            .oldLayout = VK_IMAGE_LAYOUT_GENERAL,
-            .newLayout = VK_IMAGE_LAYOUT_GENERAL,
-            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .image = this->blackImage.handle(),
-            .subresourceRange = {
-                .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-                .levelCount = 1,
-                .layerCount = 1
-            }
-        }
-    });
-    cmdbuf.end(ctx.vk);
-    cmdbuf.submit(ctx.vk); // wait for completion
+    const vk::CommandBuffer cmdbuf{this->vk};
+    cmdbuf.begin(this->vk);
+    cmdbuf.insertBarriers(this->vk, barriers);
+    clear(cmdbuf);
+    cmdbuf.end(this->vk);
+    cmdbuf.submit(this->vk); // wait for completion
 }
 
 void Instance::scheduleFrames(Context& context) { // NOLINT (static)
@@ -770,26 +826,68 @@ void Instance::scheduleFrames(Context& context) { // NOLINT (static)
 #endif
 }
 
+void Lsfg3::recordShared(const vk::CommandBuffer& cmdbuf, size_t idx) {
+    this->mipmaps.render(ctx.vk, cmdbuf, idx);
+
+    // Batched independent Alpha0 dispatches across all 7 pyramid levels (21 barriers -> 3 barriers).
+    for (size_t step = 0; step < 3; ++step) {
+        this->scratchBarriers.clear();
+        for (size_t i = 0; i < 7; ++i)
+            this->alpha0.at(6 - i).appendStepBarriers(step, this->scratchBarriers);
+        cmdbuf.insertComputeBarriers(ctx.vk, this->scratchBarriers);
+        VkPipeline lastPipeline = VK_NULL_HANDLE;
+        for (size_t i = 0; i < 7; ++i)
+            this->alpha0.at(6 - i).dispatchStepNoBarrier(ctx.vk, cmdbuf, step, lastPipeline);
+    }
+
+    // Batched independent Alpha1 dispatches across all 7 pyramid levels (7 barriers -> 1 barrier).
+    this->scratchBarriers.clear();
+    for (size_t i = 0; i < 7; ++i)
+        this->alpha1.at(6 - i).appendBarriers(idx, this->scratchBarriers);
+    cmdbuf.insertComputeBarriers(ctx.vk, this->scratchBarriers);
+    {
+        VkPipeline lastPipeline = VK_NULL_HANDLE;
+        for (size_t i = 0; i < 7; ++i)
+            this->alpha1.at(6 - i).dispatchNoBarrier(ctx.vk, cmdbuf, idx, lastPipeline);
+    }
+
+    this->beta0.render(ctx.vk, cmdbuf, idx);
+    this->beta1.render(ctx.vk, cmdbuf);
+}
+
+void Lsfg3::recordGenerated(const vk::CommandBuffer& cmdbuf, size_t idx, size_t image) {
+    const auto& pass = this->passes.at(image);
+    for (size_t j = 0; j < 7; ++j) {
+        pass.gamma0.at(j).render(ctx.vk, cmdbuf, idx);
+        pass.gamma1.at(j).render(ctx.vk, cmdbuf);
+
+        if (j < 4) continue;
+        pass.delta0.at(j - 4).render(ctx.vk, cmdbuf, idx);
+        pass.delta1.at(j - 4).render(ctx.vk, cmdbuf);
+    }
+    pass.generate->render(ctx.vk, cmdbuf, idx);
+}
+
+void Lsfg3::setTimestamp(const vk::CommandBuffer& cmdbuf, size_t image, float timestamp) {
+    if (this->cachedTimestamps.at(image) == timestamp) return;
+    auto cb = backend::getDefaultConstantBuffer(image, this->passes.size(), this->ctx.flow);
+    cb.timestamp = timestamp;
+    cmdbuf.updateBuffer(ctx.vk, this->ctx.constantBuffers.at(image), &cb, sizeof(cb));
+    this->cachedTimestamps.at(image) = timestamp;
+}
+
 void Context::scheduleFrames() {
     // wait for previous pre-pass to complete
-    if (this->fidx && !this->cmdbufFence.wait(this->ctx.vk))
+    if (this->fidx && !this->cmdbufFence.wait(this->vk))
         throw backend::error("Timeout waiting for previous frame to complete");
-    this->cmdbufFence.reset(this->ctx.vk);
+    this->cmdbufFence.reset(this->vk);
 
     // schedule pre-pass
     const auto& cmdbuf = this->cmdbufs.at(0);
-    cmdbuf.begin(ctx.vk);
-
-    this->mipmaps.render(ctx.vk, cmdbuf, this->fidx);
-    for (size_t i = 0; i < 7; ++i) {
-        this->alpha0.at(6 - i).render(ctx.vk, cmdbuf);
-        this->alpha1.at(6 - i).render(ctx.vk, cmdbuf, this->fidx);
-    }
-    this->beta0.render(ctx.vk, cmdbuf, this->fidx);
-    this->beta1.render(ctx.vk, cmdbuf);
-
-    cmdbuf.end(ctx.vk);
-    cmdbuf.submit(this->ctx.vk,
+    cmdbuf.begin(this->vk);
+    this->chain->recordShared(cmdbuf, this->fidx);
+    cmdbuf.end(this->vk);
+    cmdbuf.submit(this->vk,
         {}, this->syncSemaphore.handle(), this->idx,
         {}, this->prepassSemaphore.handle(), this->idx
     );
@@ -799,21 +897,10 @@ void Context::scheduleFrames() {
     // schedule main passes
     for (size_t i = 0; i < this->destImages.size(); i++) {
         const auto& cmdbuf = this->cmdbufs.at(i + 1);
-        cmdbuf.begin(ctx.vk);
-
-        const auto& pass = this->passes.at(i);
-        for (size_t j = 0; j < 7; j++) {
-            pass.gamma0.at(j).render(ctx.vk, cmdbuf, this->fidx);
-            pass.gamma1.at(j).render(ctx.vk, cmdbuf);
-
-            if (j < 4) continue;
-            pass.delta0.at(j - 4).render(ctx.vk, cmdbuf, this->fidx);
-            pass.delta1.at(j - 4).render(ctx.vk, cmdbuf);
-        }
-        pass.generate->render(ctx.vk, cmdbuf, this->fidx);
-
-        cmdbuf.end(ctx.vk);
-        cmdbuf.submit(this->ctx.vk,
+        cmdbuf.begin(this->vk);
+        this->chain->recordGenerated(cmdbuf, this->fidx, i);
+        cmdbuf.end(this->vk);
+        cmdbuf.submit(this->vk,
             {}, this->prepassSemaphore.handle(), this->idx - 1,
             {}, this->syncSemaphore.handle(), this->idx + i,
             i == this->destImages.size() - 1 ? this->cmdbufFence.handle() : VK_NULL_HANDLE
@@ -832,57 +919,12 @@ void Context::recordFrame(const vk::CommandBuffer& cmdbuf, const float* timestam
     const size_t activeCount = std::min(count, this->destImages.size());
 
     // Upload any changed dynamic timestamps in-stream on the GPU timeline (MAKO uploadChangedTimestamp).
-    if (timestamps && activeCount > 0) {
-        for (size_t i = 0; i < activeCount; ++i) {
-            const float ts = std::clamp(timestamps[i], 0.05F, 0.95F);
-            if (this->cachedTimestamps.at(i) != ts) {
-                auto cb = backend::getDefaultConstantBuffer(i, this->destImages.size(), this->ctx.flow);
-                cb.timestamp = ts;
-                cmdbuf.updateBuffer(ctx.vk, this->ctx.constantBuffers.at(i), &cb, sizeof(cb));
-                this->cachedTimestamps.at(i) = ts;
-            }
-        }
-    }
+    for (size_t i = 0; timestamps && i < activeCount; ++i)
+        this->chain->setTimestamp(cmdbuf, i, std::clamp(timestamps[i], 0.05F, 0.95F));
 
-    this->mipmaps.render(ctx.vk, cmdbuf, this->fidx);
-
-    // Batched independent Alpha0 dispatches across all 7 pyramid levels (21 barriers -> 3 barriers).
-    for (size_t step = 0; step < 3; ++step) {
-        this->scratchBarriers.clear();
-        for (size_t i = 0; i < 7; ++i)
-            this->alpha0.at(6 - i).appendStepBarriers(step, this->scratchBarriers);
-        cmdbuf.insertComputeBarriers(ctx.vk, this->scratchBarriers);
-        VkPipeline lastPipeline = VK_NULL_HANDLE;
-        for (size_t i = 0; i < 7; ++i)
-            this->alpha0.at(6 - i).dispatchStepNoBarrier(ctx.vk, cmdbuf, step, lastPipeline);
-    }
-
-    // Batched independent Alpha1 dispatches across all 7 pyramid levels (7 barriers -> 1 barrier).
-    this->scratchBarriers.clear();
-    for (size_t i = 0; i < 7; ++i)
-        this->alpha1.at(6 - i).appendBarriers(this->fidx, this->scratchBarriers);
-    cmdbuf.insertComputeBarriers(ctx.vk, this->scratchBarriers);
-    {
-        VkPipeline lastPipeline = VK_NULL_HANDLE;
-        for (size_t i = 0; i < 7; ++i)
-            this->alpha1.at(6 - i).dispatchNoBarrier(ctx.vk, cmdbuf, this->fidx, lastPipeline);
-    }
-
-    this->beta0.render(ctx.vk, cmdbuf, this->fidx);
-    this->beta1.render(ctx.vk, cmdbuf);
-
-    for (size_t i = 0; i < activeCount; ++i) {
-        const auto& pass = this->passes.at(i);
-        for (size_t j = 0; j < 7; ++j) {
-            pass.gamma0.at(j).render(ctx.vk, cmdbuf, this->fidx);
-            pass.gamma1.at(j).render(ctx.vk, cmdbuf);
-
-            if (j < 4) continue;
-            pass.delta0.at(j - 4).render(ctx.vk, cmdbuf, this->fidx);
-            pass.delta1.at(j - 4).render(ctx.vk, cmdbuf);
-        }
-        pass.generate->render(ctx.vk, cmdbuf, this->fidx);
-    }
+    this->chain->recordShared(cmdbuf, this->fidx);
+    for (size_t i = 0; i < activeCount; ++i)
+        this->chain->recordGenerated(cmdbuf, this->fidx, i);
 
     // Preserve public timeline state if the context later uses scheduleFrames().
     this->idx += 1 + this->destImages.size();

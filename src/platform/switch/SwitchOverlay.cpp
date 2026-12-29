@@ -89,6 +89,7 @@ constexpr int kPositionCount = 7;
 enum class FgItem : uint8_t
 {
 	LsfgEnabled,
+	Model,
 	Mode,
 	Multiplier,
 	TargetFps,
@@ -124,16 +125,20 @@ FgItemList BuildFrameGenItems(const SwitchLSFGConfig& cfg, const SwitchMakoPostC
 	push(FgItem::LsfgEnabled);
 	if (supportedApi && cfg.prepared)
 	{
+		push(FgItem::Model);
 		push(FgItem::Mode);
 		if (cfg.mode == SwitchLSFGMode::Fixed)
 			push(FgItem::Multiplier);
 		else
 			push(FgItem::TargetFps);
 		push(FgItem::FlowScale);
-		push(FgItem::Performance);
+		// (LSFG 4 has no lighter shaders; a DLL that still has half precision runs LSFG 3.1)
+		if (!cfg.lsfg4 || SwitchLSFG_HasFp16())
+			push(FgItem::Performance);
 #if defined(__SWITCH2__)
 		push(FgItem::HighRefresh120Hz);
-		push(FgItem::Fp16);
+		if (SwitchLSFG_HasFp16())
+			push(FgItem::Fp16);
 #endif
 	}
 	push(FgItem::MakoScaler);
@@ -656,6 +661,9 @@ void RenderFrameGenerationPage()
 				(lsfgAvailable || preparing) ? std::optional{lsfgEnabled} : std::nullopt,
 				kMainRowHeight, lsfgAvailable || preparing);
 			break;
+		case FgItem::Model:
+			OptionRow("Model", i, cfg.lsfg4 ? "LSFG 4" : "LSFG 3.1", std::nullopt, kMainRowHeight, prepared);
+			break;
 		case FgItem::Mode:
 			OptionRow("Mode", i, cfg.mode == SwitchLSFGMode::Fixed ? "Fixed" : "Adaptive",
 				std::nullopt, kMainRowHeight, prepared);
@@ -934,6 +942,8 @@ void SwitchOverlay_UpdateInput(std::uint64_t down, std::uint64_t held)
 		const FgItem item = fgItems.items[selection];
 		if (item == FgItem::LsfgEnabled && adjust && prepared)
 			SwitchLSFG_RequestEnabled(!SwitchLSFG_IsEnabled());
+		else if (item == FgItem::Model && adjust && prepared)
+			SwitchLSFG_SetLsfg4(!cfg.lsfg4);
 		else if (item == FgItem::Mode && adjust && prepared)
 			SwitchLSFG_SetMode(cfg.mode == SwitchLSFGMode::Fixed ? SwitchLSFGMode::Adaptive : SwitchLSFGMode::Fixed);
 		else if (item == FgItem::Multiplier && adjust && prepared)

@@ -86,6 +86,10 @@ if(PLATFORM_SWITCH)
 		target_compile_definitions(SwitchLsfgBackend PRIVATE
 			VK_USE_PLATFORM_VI_NN
 			CEMU_LSFG_VULKAN_DISPATCH)
+		if(NOT TARGET lsfg-shared)
+			add_subdirectory("${CMAKE_SOURCE_DIR}/third_party/lsfg-shared" "${CMAKE_BINARY_DIR}/lsfg-shared")
+		endif()
+		target_link_libraries(SwitchLsfgBackend PRIVATE lsfg-shared)
 
 		set(SWITCH_LSFG_CONTROL platform/switch/SwitchLSFG.cpp)
 	else()
@@ -114,6 +118,7 @@ if(PLATFORM_SWITCH)
 		platform/switch/common/SwitchStorage.cpp
 		platform/switch/switch_stubs.cpp
 	)
+	target_include_directories(CemuBin PRIVATE "${CMAKE_SOURCE_DIR}/third_party/lsfg-shared/public")
 	if(NINTENDO_SWITCH2)
 		# The Switch 2 platform helpers (nx2_platform.h), shared with the other NX ports.
 		target_sources(CemuBin PRIVATE platform/switch/nx2_platform.c)

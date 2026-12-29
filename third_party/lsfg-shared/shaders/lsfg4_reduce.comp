@@ -1,0 +1,16 @@
+#version 450
+#extension GL_EXT_samplerless_texture_functions : require
+
+// A level of LSFG 4's pyramid from the one above it. The sample is taken where four pixels meet, so it is their average.
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(set = 0, binding = 16) uniform sampler InputSampler;
+layout(set = 0, binding = 32) uniform texture2D InputImage;
+layout(set = 0, binding = 48, rgba8) uniform writeonly image2D OutputImage;
+
+void main()
+{
+    vec2 position = vec2(gl_GlobalInvocationID.xy * 2u + 1u) / vec2(textureSize(InputImage, 0));
+    imageStore(OutputImage, ivec2(gl_GlobalInvocationID.xy),
+        vec4(textureLod(sampler2D(InputImage, InputSampler), position, 0.0).rgb, 0.0));
+}

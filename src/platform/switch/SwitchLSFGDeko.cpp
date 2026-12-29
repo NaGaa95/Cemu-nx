@@ -16,6 +16,7 @@ SwitchLSFGDekoConfig SwitchLSFGDeko_GetConfig()
 	SwitchLSFGDekoConfig out;
 	out.flowDenominator = cfg.flowScale >= 1.0f ? 1u : cfg.flowScale >= 0.5f ? 2u : 4u;
 	out.performance = cfg.performanceMode;
+	out.lsfg4 = cfg.lsfg4;
 #if defined(__SWITCH2__)
 	out.useFp16 = cfg.useFp16;
 #else

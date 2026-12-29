@@ -1,0 +1,36 @@
+#version 450
+#extension GL_EXT_samplerless_texture_functions : require
+
+// The first level of LSFG 4's pyramid: the picture at the size its motion is looked for. With lsfg4_reduce.comp it takes the
+// place of LSFG 4's prepass (401 and 402), whose 1024-thread groups with shared memory and eight storage images the
+// consoles' shader compilers handle badly.
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(set = 0, binding = 0, std140) uniform Constants
+{
+    uvec2 InputOffset;
+    uint AdvancedColorKind;
+    uint HdrSupport;
+    float ResolutionInvScale;
+    float Timestamp;
+} cb;
+
+layout(set = 0, binding = 16) uniform sampler InputSampler;
+layout(set = 0, binding = 32) uniform texture2D InputImage;
+layout(set = 0, binding = 48, rgba8) uniform writeonly image2D OutputImage;
+
+vec3 decodeColor(vec3 color)
+{
+    if (cb.AdvancedColorKind == 1u)
+        return pow(abs(color), vec3(1.0 / 2.2));
+    if (cb.HdrSupport != 0u)
+        return pow(abs(color / 7.5), vec3(1.0 / 2.2));
+    return color;
+}
+
+void main()
+{
+    vec2 position = (vec2(gl_GlobalInvocationID.xy + cb.InputOffset) + 0.5) * cb.ResolutionInvScale;
+    vec3 color = textureLod(sampler2D(InputImage, InputSampler), position / vec2(textureSize(InputImage, 0)), 0.0).rgb;
+    imageStore(OutputImage, ivec2(gl_GlobalInvocationID.xy), vec4(decodeColor(color), 0.0));
+}

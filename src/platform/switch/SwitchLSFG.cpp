@@ -33,6 +33,7 @@ bool s_initAttempted = false;
 uint32_t s_runtimeCapacity = 0;
 float s_runtimeFlowScale = 0.0f;
 bool s_runtimePerformance = true;
+bool s_runtimeLsfg4 = false;
 bool s_runtimeFp16 = false;
 
 bool s_generatedLast = false;
@@ -83,7 +84,7 @@ bool TryCreateRuntime(VkQueue queue, const SwitchLSFGConfig& config, uint32_t ca
 #endif
 	if (s_runtime &&
 		(s_runtimeCapacity != capacity || s_runtimeFlowScale != config.flowScale ||
-			s_runtimePerformance != config.performanceMode || s_runtimeFp16 != allowFp16))
+			s_runtimePerformance != config.performanceMode || s_runtimeLsfg4 != config.lsfg4 || s_runtimeFp16 != allowFp16))
 	{
 		DestroyRuntime();
 		s_initAttempted = false;
@@ -113,6 +114,7 @@ bool TryCreateRuntime(VkQueue queue, const SwitchLSFGConfig& config, uint32_t ca
 		.performance_mode = config.performanceMode,
 		.max_generated_frames = capacity,
 		.allow_fp16 = allowFp16,
+		.allow_lsfg4 = config.lsfg4,
 	};
 	s_runtime = lsfg_nx_create(&info);
 	if (s_runtime)
@@ -120,6 +122,7 @@ bool TryCreateRuntime(VkQueue queue, const SwitchLSFGConfig& config, uint32_t ca
 		s_runtimeCapacity = capacity;
 		s_runtimeFlowScale = config.flowScale;
 		s_runtimePerformance = config.performanceMode;
+		s_runtimeLsfg4 = config.lsfg4;
 		s_runtimeFp16 = allowFp16;
 		cemuLog_log(LogType::Force, "LSFG: lsfg-vk ready at {}x{} (cap {}x, flow {}, {}, {})",
 			s_extent.width, s_extent.height, capacity + 1u, config.flowScale,

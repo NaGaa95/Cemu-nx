@@ -6,6 +6,7 @@ struct SwitchLSFGDekoConfig
 	unsigned flowDenominator = 4;
 	bool performance = true;
 	bool useFp16 = false;
+	bool lsfg4 = false;
 };
 
 SwitchLSFGDekoConfig SwitchLSFGDeko_GetConfig();

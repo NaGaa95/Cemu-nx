@@ -18,6 +18,7 @@ struct SwitchLSFGConfig
 	float flowScale = 0.25f;
 #endif
 	bool performanceMode = true;
+	bool lsfg4 = false; // LSFG 4 if Lossless.dll has it, else LSFG 3.1
 	bool useFp16 = false; // Switch 2 (__SWITCH2__) only; forced false on Switch 1
 	bool highRefresh120Hz = false; // Switch 2 docked 120 Hz trigger
 };
@@ -33,6 +34,8 @@ struct SwitchMakoPostConfig
 // Lossless.dll: sdmc:/config/lsfg/, the folder homebrew share, first, then Cemu's own.
 const char* SwitchLSFG_DllPath();
 bool SwitchLSFG_IsInstalled();
+// Whether it has shaders in half precision: Lossless Scaling 3.3 and later do not.
+bool SwitchLSFG_HasFp16();
 
 void SwitchLSFG_Configure(const SwitchLSFGConfig& config, bool deko3d);
 SwitchLSFGConfig SwitchLSFG_GetConfig();
@@ -43,6 +46,7 @@ void SwitchLSFG_SetMultiplier(uint32_t multiplier);
 void SwitchLSFG_SetTargetFps(uint32_t targetFps);
 void SwitchLSFG_SetFlowScale(float flowScale);
 void SwitchLSFG_SetPerformanceMode(bool performanceMode);
+void SwitchLSFG_SetLsfg4(bool lsfg4);
 void SwitchLSFG_SetHighRefresh120Hz(bool enabled);
 
 // Open MAKO Spatial Scaler & SMAA 1x (always live, independent of Lossless.dll).

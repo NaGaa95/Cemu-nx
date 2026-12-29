@@ -45,6 +45,11 @@ target_compile_options(lsfg_spirv_cross PRIVATE -w -fexceptions)
 set_target_properties(lsfg_spirv_cross PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
 target_compile_options(lsfg_spirv_cross PRIVATE -fno-lto)
 
+# (Lossless Scaling 3.3's shaders and LSFG 4, also for the Vulkan frame generation)
+if(NOT TARGET lsfg-shared)
+  add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../lsfg-shared" "${CMAKE_BINARY_DIR}/lsfg-shared")
+endif()
+
 add_library(lsfg STATIC
   src/binding.cpp
   src/cache_format.cpp
@@ -74,4 +79,4 @@ PRIVATE
 set_target_properties(lsfg PROPERTIES CXX_STANDARD 20 CXX_EXTENSIONS OFF)
 target_compile_options(lsfg PRIVATE -w)
 set_source_files_properties(src/translate.cpp PROPERTIES COMPILE_OPTIONS "-fexceptions;-fno-lto")
-target_link_libraries(lsfg PRIVATE lsfg_spirv_cross uam)
+target_link_libraries(lsfg PRIVATE lsfg-shared lsfg_spirv_cross uam)

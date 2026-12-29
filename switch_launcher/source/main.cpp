@@ -45,6 +45,7 @@
 #include "launcher_update.h"
 #include "localization.h"
 #include "SwitchStorage.h"
+#include "lsfg/dll.hpp"
 #include "ui_audio.h"
 #include "ui_image.h"
 #include "ui_kit.h"
@@ -241,6 +242,18 @@ static bool lsfgDllInstalled() {
   return installed;
 }
 
+// Whether half precision (FP16) does something: Lossless Scaling 3.3 and later have no shaders for it.
+static bool lsfgDllHasFp16() {
+  static bool has=false;
+  static Uint32 checked=0;
+  const Uint32 now=SDL_GetTicks();
+  if(!checked||now-checked>=1000){
+    has=lsfg::dll_has_half_precision(regularFileExists(LSFG_SHARED_DLL_FILE)?LSFG_SHARED_DLL_FILE:LSFG_DLL_FILE);
+    checked=now?now:1;
+  }
+  return has;
+}
+
 // A Lossless.dll in Cemu's own folder moves to the shared one, unless one is there already
 static void shareLsfgDll() {
   if (regularFileExists(LSFG_SHARED_DLL_FILE) || !regularFileExists(LSFG_DLL_FILE)) return;
@@ -365,6 +378,7 @@ static const Choice C_gamepadLayout[] = { {"TV only","off"}, {"PAD only","pad"},
 #if defined(__SWITCH2__)
 static const Choice C_gameShareScreen[] = { {"GamePad","false"}, {"TV","true"} };
 #endif
+static const Choice C_lsfgModel[] = { {"LSFG 3.1","3"}, {"LSFG 4","4"} };
 static const Choice C_lsfgMode[] = { {"Adaptive","adaptive"}, {"Fixed","fixed"} };
 static const Choice C_lsfgMult[] = { {"2x","2"}, {"3x","3"}, {"4x","4"} };
 static const Choice C_lsfgTarget[] = {
@@ -451,6 +465,7 @@ static const Opt S_audio[] = {
 static const Opt S_framegen[] = {
   O_CHOICE("LSFG", "Wrapper/LSFGEnabled", C_bool, "false"),
   O_STATUS("Lossless.dll"),
+  O_CHOICE("Model", "Wrapper/LSFGModel", C_lsfgModel, "3"),
   O_CHOICE("Mode", "Wrapper/LSFGMode", C_lsfgMode, "adaptive"),
   O_CHOICE("Multiplier", "Wrapper/LSFGMultiplier", C_lsfgMult, "2"),
   O_CHOICE("Adaptive target", "Wrapper/LSFGTargetFps", C_lsfgTarget, "0"),
@@ -564,6 +579,8 @@ static const SettingHelpEntry SETTING_HELP[] = {
 
   {"Wrapper/LSFGEnabled", "Frame generation",
    "Prepares LSFG optical-flow frame generation (2x-4x Fixed or Adaptive) at launch so it can be toggled in the quick menu. It creates intermediate display frames without increasing emulation speed and may add artifacts or latency. Available with Vulkan and " DEKO3D_NAME "."},
+  {"Wrapper/LSFGModel", "Frame generation model",
+   "Chooses which of Lossless Scaling's models makes the extra frames. LSFG 4 needs the Lossless.dll of Lossless Scaling 3.3 or later; with an older one, LSFG 3.1 runs."},
   {"Wrapper/LSFGMode", "Frame generation mode",
    "Adaptive dynamically adjusts generated frames (including fractional cadence) to hit the display refresh rate or chosen target FPS. Fixed applies a constant 2x-4x multiplier with PAL 25/50 and NTSC 30/60 cadence handling."},
   {"Wrapper/LSFGMultiplier", "Frame generation multiplier",
@@ -4155,16 +4172,23 @@ static bool resetOption(const Opt &option) {
   return true;
 }
 
+// Whether LSFG 4 runs: a Lossless.dll that still has half precision is older, and runs LSFG 3.1 instead.
+// LSFG 4 has no lighter shaders, so Performance mode does nothing for it.
+static bool lsfg4Runs() {
+  return !strcmp(iniGet("Wrapper/LSFGModel","3"),"4") && !lsfgDllHasFp16();
+}
+
 static bool optVisible(int screen,const Opt &option) {
   if(option.key && !strcmp(option.key,"console_language") && g_active!=&g_global) return false;
   if(screen!=SCR_FRAMEGEN||!option.key) return true;
   const bool lsfgOn=!strcmp(iniGet("Wrapper/LSFGEnabled","false"),"true");
   const bool isFixed=!strcmp(iniGet("Wrapper/LSFGMode","adaptive"),"fixed");
   const bool makoScalerOn=!strcmp(iniGet("Wrapper/MakoScaler","false"),"true");
-  if(!strcmp(option.key,"Wrapper/LSFGMode")||!strcmp(option.key,"Wrapper/LSFGFlowScale")||
-     !strcmp(option.key,"Wrapper/LSFGPerformance")||!strcmp(option.key,"Wrapper/LSFGFp16")||
+  if(!strcmp(option.key,"Wrapper/LSFGModel")||!strcmp(option.key,"Wrapper/LSFGMode")||!strcmp(option.key,"Wrapper/LSFGFlowScale")||
      !strcmp(option.key,"Wrapper/LSFG120Hz"))
     return lsfgOn;
+  if(!strcmp(option.key,"Wrapper/LSFGPerformance")) return lsfgOn && !lsfg4Runs();
+  if(!strcmp(option.key,"Wrapper/LSFGFp16")) return lsfgOn && lsfgDllHasFp16();
   if(!strcmp(option.key,"Wrapper/LSFGMultiplier")) return lsfgOn && isFixed;
   if(!strcmp(option.key,"Wrapper/LSFGTargetFps")) return lsfgOn && !isFixed;
   if(!strcmp(option.key,"Wrapper/MakoScalerSharpness")) return makoScalerOn;
@@ -4180,7 +4204,7 @@ static bool optionEnabled(int screen,const Opt &option) {
   if(!nativeDeko && option.key && !strcmp(option.key,"DekoFramebufferCompression")) return false;
   if(option.key && !strcmp(option.key,"idle_core_wait")) return !strcmp(iniGet("cpuMode","3"),"3");
   if(screen==SCR_FRAMEGEN&&option.key){
-    if(!strcmp(option.key,"Wrapper/LSFGMode")||!strcmp(option.key,"Wrapper/LSFGMultiplier")||
+    if(!strcmp(option.key,"Wrapper/LSFGModel")||!strcmp(option.key,"Wrapper/LSFGMode")||!strcmp(option.key,"Wrapper/LSFGMultiplier")||
        !strcmp(option.key,"Wrapper/LSFGTargetFps")||!strcmp(option.key,"Wrapper/LSFGFlowScale")||
        !strcmp(option.key,"Wrapper/LSFGPerformance")||!strcmp(option.key,"Wrapper/LSFGFp16")||
        !strcmp(option.key,"Wrapper/LSFG120Hz"))
@@ -7509,6 +7533,7 @@ static bool writeLaunchHandoff(const std::vector<CemuKV> &settings,const std::st
      !appendHandoffValue(handoff,"renderer",renderer) ||
      !appendHandoffValue(handoff,"gamepad_layout",cemuKVGet(settings,"GamePadLayout","off")) ||
      !appendHandoffValue(handoff,"lsfg_enabled",lsfgPrepared?"true":"false") ||
+     !appendHandoffValue(handoff,"lsfg_model",cemuKVGet(settings,"Wrapper/LSFGModel","3")) ||
      !appendHandoffValue(handoff,"lsfg_mode",cemuKVGet(settings,"Wrapper/LSFGMode","adaptive")) ||
      !appendHandoffValue(handoff,"lsfg_multiplier",cemuKVGet(settings,"Wrapper/LSFGMultiplier","2")) ||
      !appendHandoffValue(handoff,"lsfg_target_fps",cemuKVGet(settings,"Wrapper/LSFGTargetFps","0")) ||

@@ -5,9 +5,12 @@
 
 #include <lsfg/common/shader_set.hpp>
 
+#include <lsfg/lsfg4.hpp>
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstring>
 #include <limits>
 
 namespace lsfg::graph {
@@ -130,6 +133,120 @@ void append(std::vector<std::uint32_t>& target, const std::span<const std::uint3
 
 }
 
+namespace {
+
+[[nodiscard]] std::uint32_t lsfg4_slot(const std::uint32_t shader) noexcept {
+    const std::span<const v4::Interface> interfaces = v4::interfaces();
+    const auto found = std::ranges::find(interfaces, shader, &v4::Interface::shader);
+    return found == interfaces.end() ? invalid_slot : static_cast<std::uint32_t>(found - interfaces.begin());
+}
+
+[[nodiscard]] ImageDesc lsfg4_image(const v4::Image& image) noexcept {
+    ImageDesc desc{
+        .base = static_cast<std::uint8_t>(ExtentBase::flow),
+        .ceil_halvings = image.halvings,
+        .role = static_cast<std::uint8_t>(image.role == v4::Role::zero ? ImageRole::constant : ImageRole::internal)};
+    switch (image.format) {
+    case v4::Format::rgba8:
+        return as_format(desc, Format::rgba8);
+    case v4::Format::rg16f:
+        return as_format(desc, Format::rg16f);
+    case v4::Format::r16f:
+        return as_format(desc, Format::r16f);
+    case v4::Format::r8:
+        return as_format(desc, Format::r8);
+    }
+    return desc;
+}
+
+// The network of lsfg/lsfg4.hpp, after the images every graph starts with.
+[[nodiscard]] ErrorCode build_lsfg4(const Config& config, Graph& out) {
+    const v4::Network network = v4::build(config.levels == 0 ? v4::max_levels : config.levels);
+    const std::uint32_t moved = config.generated_frames;
+    const auto index_of = [moved](const std::uint32_t image) {
+        return image < history_image_count ? image : image + moved;
+    };
+
+    for (std::uint32_t index = 0; index < history_image_count + config.generated_frames; ++index) {
+        out.images.push_back(ImageDesc{
+            .base = static_cast<std::uint8_t>(ExtentBase::output),
+            .format = static_cast<std::uint8_t>(config.hdr ? Format::rgba16f : Format::rgba8),
+            .role = static_cast<std::uint8_t>(index < history_image_count ? ImageRole::history : ImageRole::generated)});
+    }
+    for (std::size_t index = history_image_count; index < network.images.size(); ++index) {
+        out.images.push_back(lsfg4_image(network.images[index]));
+    }
+
+    const auto dispatch = [&out](
+        const std::uint32_t shader, const std::uint32_t grid, const std::uint8_t grid_shift, const std::uint8_t stage,
+        const std::uint8_t uniform_buffer, const std::array<v4::Bindings, 2>& bindings) {
+        const v4::Interface* const interface = v4::interface_of(shader);
+        const std::uint32_t slot = lsfg4_slot(shader);
+        if (interface == nullptr || slot == invalid_slot) {
+            return ErrorCode::invalid_state;
+        }
+        const bool alternates = bindings[0].sampled != bindings[1].sampled || bindings[0].storage != bindings[1].storage;
+        out.dispatches.push_back(DispatchEntry{
+            .slot = slot,
+            .grid_image = grid,
+            .variant_first = static_cast<std::uint32_t>(out.variants.size()),
+            .variant_count = static_cast<std::uint16_t>(alternates ? 2 : 1),
+            .grid_shift = grid_shift,
+            .stage = stage,
+        });
+        for (std::size_t parity = 0; parity < (alternates ? 2U : 1U); ++parity) {
+            VariantEntry entry{
+                .binding_first = static_cast<std::uint32_t>(out.bindings.size()),
+                .texture_count = static_cast<std::uint16_t>(bindings[parity].sampled.size()),
+                .storage_count = static_cast<std::uint16_t>(bindings[parity].storage.size()),
+                .uniform_buffer = interface->constants ? uniform_buffer : no_uniform_buffer,
+            };
+            if (interface->border) {
+                entry.samplers[entry.sampler_count++] = static_cast<std::uint8_t>(Sampler::border_black);
+            }
+            if (interface->clamp) {
+                entry.samplers[entry.sampler_count++] = static_cast<std::uint8_t>(Sampler::edge);
+            }
+            out.bindings.insert(out.bindings.end(), bindings[parity].sampled.begin(), bindings[parity].sampled.end());
+            out.bindings.insert(out.bindings.end(), bindings[parity].storage.begin(), bindings[parity].storage.end());
+            out.variants.push_back(entry);
+        }
+        return ErrorCode::ok;
+    };
+
+    for (const v4::Pass& pass : network.passes) {
+        std::array<v4::Bindings, 2> bindings = pass.bindings;
+        for (v4::Bindings& images : bindings) {
+            std::ranges::transform(images.sampled, images.sampled.begin(), index_of);
+            std::ranges::transform(images.storage, images.storage.begin(), index_of);
+        }
+        const auto shift = static_cast<std::uint8_t>(pass.shift_x | ((pass.shift_x - pass.shift_y) << 4U));
+        if (const ErrorCode result = dispatch(pass.shader, index_of(pass.grid), shift, prepass_stage, 0, bindings);
+            !succeeded(result)) {
+            return result;
+        }
+    }
+
+    for (std::uint32_t frame = 0; frame < config.generated_frames; ++frame) {
+        const std::uint32_t target = history_image_count + frame;
+        std::array<v4::Bindings, 2> bindings;
+        for (std::uint32_t current = 0; current < history_image_count; ++current) {
+            bindings[current].sampled = {1U - current, current};
+            for (const std::uint32_t image : network.generate) {
+                bindings[current].sampled.push_back(index_of(image));
+            }
+            bindings[current].storage = {target};
+        }
+        const auto stage = static_cast<std::uint8_t>(1U + frame);
+        if (const ErrorCode result = dispatch(v4::generate_shader, target, 4, stage, stage, bindings); !succeeded(result)) {
+            return result;
+        }
+    }
+    return validate(out);
+}
+
+}
+
 ErrorCode build(const Config& config, Graph& out) {
     out = Graph{};
 
@@ -143,6 +260,9 @@ ErrorCode build(const Config& config, Graph& out) {
 
     out.config = config;
     out.uniform_buffer_count = 1U + config.generated_frames;
+    if (config.lsfg4) {
+        return build_lsfg4(config, out);
+    }
 
     const std::uint32_t width = config.performance ? 1U : 2U;
     const Format frame_format = config.hdr ? Format::rgba16f : Format::rgba8;
@@ -590,18 +710,19 @@ ErrorCode validate(const Graph& graph) noexcept {
             return ErrorCode::cache_integrity_failure;
         }
         if (graph.images[index].base > static_cast<std::uint8_t>(ExtentBase::fixed)
-            || graph.images[index].format > static_cast<std::uint8_t>(Format::rgba16f)) {
+            || graph.images[index].format > static_cast<std::uint8_t>(Format::r16f)) {
             return ErrorCode::cache_integrity_failure;
         }
     }
 
-    const std::uint32_t generate_slot = slot_index("generate");
+    const std::size_t slot_count = graph.config.lsfg4 ? v4::interfaces().size() : shaders::chain_slots().size();
+    const std::uint32_t generate_slot = graph.config.lsfg4 ? lsfg4_slot(v4::generate_shader) : slot_index("generate");
     if (generate_slot == invalid_slot) {
         return ErrorCode::invalid_state;
     }
 
     for (const DispatchEntry& dispatch : graph.dispatches) {
-        if (dispatch.slot >= shaders::chain_slots().size() || dispatch.grid_image >= image_count) {
+        if (dispatch.slot >= slot_count || dispatch.grid_image >= image_count) {
             return ErrorCode::cache_integrity_failure;
         }
         if (dispatch.variant_count == 0
@@ -666,6 +787,11 @@ Extent flow_extent(const Config& config, const Extent output) noexcept {
     };
 }
 
+void fit(Config& config, const Extent output) noexcept {
+    const Extent flow = flow_extent(config, output);
+    config.levels = config.lsfg4 ? v4::levels(flow.width, flow.height, config.performance) : 0U;
+}
+
 Extent evaluate(const ImageDesc& desc, const Extent output, const Extent flow) noexcept {
     Extent extent{};
     switch (static_cast<ExtentBase>(desc.base)) {
@@ -702,6 +828,10 @@ std::uint32_t bytes_per_pixel(const Format format) noexcept {
         return 1;
     case Format::rgba16f:
         return 8;
+    case Format::rg16f:
+        return 4;
+    case Format::r16f:
+        return 2;
     }
     return 0;
 }
@@ -724,6 +854,11 @@ std::uint64_t owned_memory_bytes(const Graph& graph, const Extent output) noexce
 }
 
 std::uint32_t block_index_of(const Graph& graph, const DispatchEntry& dispatch) noexcept {
+    if (graph.config.lsfg4) {
+        const std::span<const v4::Interface> interfaces = v4::interfaces();
+        return dispatch.slot < interfaces.size() ? interfaces[dispatch.slot].shader : invalid_block_index;
+    }
+
     const std::span<const shaders::ChainSlot> slots = shaders::chain_slots();
     if (dispatch.slot >= slots.size()) {
         return invalid_block_index;
@@ -770,14 +905,32 @@ ErrorCode check_against_modules(
 ConstantBuffer constant_buffer(const std::uint32_t index, const Config& config) noexcept {
     const std::uint32_t total = index == 0 ? 1U : config.generated_frames;
     const std::uint32_t position = index == 0 ? 0U : index - 1U;
+    const float inverse_scale = config.flow_numerator == 0
+        ? 1.0F
+        : static_cast<float>(config.flow_denominator) / static_cast<float>(config.flow_numerator);
 
-    return ConstantBuffer{
-        .resolution_inverse_scale = config.flow_numerator == 0
-            ? 1.0F
-            : static_cast<float>(config.flow_denominator) / static_cast<float>(config.flow_numerator),
-        .timestamp = static_cast<float>(position + 1U) / static_cast<float>(total + 1U),
+    ConstantBuffer constants{
+        .resolution_inverse_scale = inverse_scale,
         .ui_threshold = 0.5F,
     };
+    if (config.lsfg4) {
+        const v4::Constants own{.hdr_support = config.hdr ? 1U : 0U, .resolution_inverse_scale = inverse_scale};
+        constants = ConstantBuffer{};
+        std::memcpy(static_cast<void*>(&constants), &own, sizeof(own));
+    }
+    set_timestamp(constants, config, static_cast<float>(position + 1U) / static_cast<float>(total + 1U));
+    return constants;
+}
+
+void set_timestamp(ConstantBuffer& constants, const Config& config, const float timestamp) noexcept {
+    if (!config.lsfg4) {
+        constants.timestamp = timestamp;
+        return;
+    }
+    v4::Constants own;
+    std::memcpy(static_cast<void*>(&own), &constants, sizeof(own));
+    own.timestamp = timestamp;
+    std::memcpy(static_cast<void*>(&constants), &own, sizeof(own));
 }
 
 std::string_view format_name(const Format format) noexcept {
@@ -788,6 +941,10 @@ std::string_view format_name(const Format format) noexcept {
         return "r8";
     case Format::rgba16f:
         return "rgba16f";
+    case Format::rg16f:
+        return "rg16f";
+    case Format::r16f:
+        return "r16f";
     }
     return "unknown";
 }

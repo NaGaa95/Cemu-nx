@@ -18,6 +18,7 @@ namespace Deko3D
 		u32 generated_frames = 1; // 1..3 (2x..4x)
 		u32 flow_scale = 4;
 		bool use_fp16 = false; // Switch 2 (__SWITCH2__) only
+		bool lsfg4 = false;	   // as the shaders were prepared
 	};
 
 	struct FrameRect
@@ -59,12 +60,14 @@ namespace Deko3D
 			std::string error;
 			bool cancelled = false;
 			bool used_fp16 = false;
+			bool used_lsfg4 = false;
 			bool cache_hit = false;
 			u32 read_hash_ms = 0;
 			u32 prepare_ms = 0;
 		};
 
 		std::string GetCacheRoot();
-		PreparedShaders PrepareShaders(bool performance, bool request_fp16, const std::atomic_bool& cancel);
+		// LSFG 4 needs the Lossless.dll of Lossless Scaling 3.3 or later: with an older one it prepares LSFG 3.1.
+		PreparedShaders PrepareShaders(bool performance, bool request_fp16, bool request_lsfg4, const std::atomic_bool& cancel);
 	} // namespace FrameGeneration
 } // namespace Deko3D

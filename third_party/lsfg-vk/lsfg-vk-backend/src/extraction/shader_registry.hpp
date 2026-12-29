@@ -40,4 +40,21 @@ namespace lsfgvk::backend {
     ShaderRegistry buildShaderRegistry(const vk::Vulkan& vk, bool fp16,
         const std::unordered_map<uint32_t, std::vector<uint8_t>>& resources);
 
+    /// the shaders of LSFG 4, by their numbers in lsfg/lsfg4.hpp
+    struct Lsfg4Shaders {
+        std::unordered_map<uint32_t, vk::Shader> passes;
+    };
+
+    /// check for LSFG 4 (Lossless Scaling 3.3 and later)
+    /// @param resources map of resource IDs to their binary data
+    [[nodiscard]] bool hasLsfg4(const std::unordered_map<uint32_t, std::vector<uint8_t>>& resources);
+
+    /// build the shaders of LSFG 4
+    /// @param vk Vulkan instance
+    /// @param resources map of resource IDs to their binary data
+    /// @throws ls::error if shaders are missing
+    /// @throws vk::vulkan_error on Vulkan errors
+    Lsfg4Shaders buildLsfg4Shaders(const vk::Vulkan& vk,
+        const std::unordered_map<uint32_t, std::vector<uint8_t>>& resources);
+
 }

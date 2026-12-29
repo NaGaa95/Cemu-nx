@@ -112,7 +112,7 @@ struct LsfgNxRuntime {
         };
 
         backend = std::make_unique<lsfgvk::backend::Instance>(
-            borrowed, std::filesystem::path(info.shader_dll_path), info.allow_fp16);
+            borrowed, std::filesystem::path(info.shader_dll_path), info.allow_fp16, info.allow_lsfg4);
         context = &backend->openLocalContext(
             extent.width, extent.height,
             false, 1.0F / flowScale, info.performance_mode, genCapacity,

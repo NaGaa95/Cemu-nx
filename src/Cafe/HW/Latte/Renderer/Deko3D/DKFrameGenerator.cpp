@@ -66,6 +66,10 @@ namespace Deko3D
 				return DkImageFormat_R8_Unorm;
 			case graph::Format::rgba16f:
 				return DkImageFormat_RGBA16_Float;
+			case graph::Format::rg16f:
+				return DkImageFormat_RG16_Float;
+			case graph::Format::r16f:
+				return DkImageFormat_R16_Float;
 			}
 			return DkImageFormat_None;
 		}
@@ -150,6 +154,7 @@ namespace Deko3D
 
 		  private:
 			bool LoadChain(const std::string& directory);
+			bool BuildGraph();
 			bool LoadModules();
 
 			bool Allocate(u32 width, u32 height);
@@ -207,6 +212,7 @@ namespace Deko3D
 				  .generated_frames = std::clamp(config.generated_frames, 1u, graph::max_generated_frames),
 				  .flow_numerator = 1,
 				  .flow_denominator = config.flow_scale,
+				  .lsfg4 = config.lsfg4,
 			  }
 #if defined(__SWITCH2__)
 			  , m_use_fp16(config.use_fp16)
@@ -239,7 +245,11 @@ namespace Deko3D
 				Fail(code == lsfg::ErrorCode::cache_missing ? "its shaders are missing. Relaunch the game to rebuild them." : fmt::format("its shaders could not be read ({}). Relaunch the game to rebuild them.", lsfg::error_name(code)));
 				return false;
 			}
+			return BuildGraph();
+		}
 
+		bool DKFrameGenerator::BuildGraph()
+		{
 			if (const lsfg::ErrorCode code = graph::build(m_graph_config, m_cache.graph);
 				!lsfg::succeeded(code))
 			{
@@ -348,6 +358,12 @@ namespace Deko3D
 		bool DKFrameGenerator::Allocate(u32 width, u32 height)
 		{
 			ReleaseAllocation();
+
+			// (LSFG 4 has as many levels as this size has room for)
+			const u32 levels = m_graph_config.levels;
+			graph::fit(m_graph_config, {width, height});
+			if (m_graph_config.levels != levels && !BuildGraph())
+				return false;
 
 			const backend::Request request{
 				.config = m_graph_config,
@@ -581,7 +597,7 @@ namespace Deko3D
 					break;
 				graph::ConstantBuffer contents = graph::constant_buffer(buf_idx, m_graph_config);
 				if (timestamps)
-					contents.timestamp = std::clamp(timestamps[i], 0.05f, 0.95f);
+					graph::set_timestamp(contents, m_graph_config, std::clamp(timestamps[i], 0.05f, 0.95f));
 				std::memcpy(buffers + slot_offset + buf_idx * backend::uniform_buffer_stride, &contents,
 							sizeof(contents));
 			}

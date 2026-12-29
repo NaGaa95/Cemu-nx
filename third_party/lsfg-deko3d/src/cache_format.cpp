@@ -36,12 +36,14 @@ Digest cache_key(const CacheKeyInputs& inputs) noexcept {
 
 std::uint32_t pack_options(const Precision precision, const graph::Config& config) noexcept {
     std::uint32_t word = 0;
-    word |= config.performance ? 1U << 0U : 0U;
+    // LSFG 4 has the same shaders for both.
+    word |= config.performance && !config.lsfg4 ? 1U << 0U : 0U;
     word |= config.hdr ? 1U << 1U : 0U;
     word |= precision == Precision::low ? 1U << 2U : 0U;
     word |= (config.generated_frames & 0x1FU) << 3U;
     word |= (config.flow_numerator & 0xFFU) << 8U;
     word |= (config.flow_denominator & 0xFFU) << 16U;
+    word |= config.lsfg4 ? 1U << 24U : 0U;
     return word;
 }
 
@@ -65,9 +67,10 @@ void describe(ManifestHeader& header, const graph::Graph& graph) noexcept {
     header.flow_numerator = graph.config.flow_numerator;
     header.flow_denominator = graph.config.flow_denominator;
 
-    header.options &= ~(option_performance | option_hdr);
+    header.options &= ~(option_performance | option_hdr | option_lsfg4);
     header.options |= graph.config.performance ? option_performance : 0U;
     header.options |= graph.config.hdr ? option_hdr : 0U;
+    header.options |= graph.config.lsfg4 ? option_lsfg4 : 0U;
 }
 
 graph::Config configuration(const ManifestHeader& header) noexcept {
@@ -77,6 +80,7 @@ graph::Config configuration(const ManifestHeader& header) noexcept {
         .generated_frames = header.generated_frames,
         .flow_numerator = header.flow_numerator,
         .flow_denominator = header.flow_denominator,
+        .lsfg4 = (header.options & option_lsfg4) != 0U,
     };
 }
 
@@ -202,7 +206,7 @@ ErrorCode validate(
 
     for (const graph::DispatchEntry& dispatch : graph.dispatches) {
         const std::uint32_t block_index = graph::block_index_of(graph, dispatch);
-        const std::uint32_t tile = 1U << dispatch.grid_shift;
+        const std::uint32_t tile_x = 1U << graph::grid_shift_x(dispatch), tile_y = 1U << graph::grid_shift_y(dispatch);
 
         const PassEntry* module = nullptr;
         for (const PassEntry& entry : passes) {
@@ -215,10 +219,11 @@ ErrorCode validate(
             return ErrorCode::cache_integrity_failure;
         }
 
-        if (module->workgroup_z != 1 || module->workgroup_x != module->workgroup_y) {
+        if (module->workgroup_z != 1) {
             return ErrorCode::shader_interface_mismatch;
         }
-        if (tile < module->workgroup_x || (tile % module->workgroup_x) != 0) {
+        if (tile_x < module->workgroup_x || (tile_x % module->workgroup_x) != 0
+            || tile_y < module->workgroup_y || (tile_y % module->workgroup_y) != 0) {
             return ErrorCode::shader_interface_mismatch;
         }
 

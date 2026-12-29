@@ -21,6 +21,8 @@ enum class Format : std::uint8_t {
     rgba8 = 0,
     r8 = 1,
     rgba16f = 2,
+    rg16f = 3,
+    r16f = 4,
 };
 
 enum class ExtentBase : std::uint8_t {
@@ -80,9 +82,17 @@ struct alignas(4) DispatchEntry {
 
     std::uint16_t variant_count{};
 
+    // The size of a workgroup along x, and in the upper half how much smaller it is along y.
     std::uint8_t grid_shift{};
     std::uint8_t stage{};
 };
+
+[[nodiscard]] constexpr std::uint32_t grid_shift_x(const DispatchEntry& dispatch) noexcept {
+    return dispatch.grid_shift & 0xFU;
+}
+[[nodiscard]] constexpr std::uint32_t grid_shift_y(const DispatchEntry& dispatch) noexcept {
+    return grid_shift_x(dispatch) - (dispatch.grid_shift >> 4U);
+}
 
 static_assert(sizeof(DispatchEntry) == 16);
 
@@ -95,6 +105,10 @@ struct Config {
 
     std::uint32_t flow_numerator{1};
     std::uint32_t flow_denominator{1};
+
+    // LSFG 4 instead of LSFG 3.1. How many levels it has depends on the size of the output, see fit().
+    bool lsfg4{};
+    std::uint32_t levels{};
 };
 
 inline constexpr std::uint32_t history_image_count = 2;
@@ -124,6 +138,8 @@ struct Extent {
 };
 
 [[nodiscard]] Extent flow_extent(const Config& config, Extent output) noexcept;
+// Before a graph is built for an output.
+void fit(Config& config, Extent output) noexcept;
 [[nodiscard]] Extent evaluate(const ImageDesc& desc, Extent output, Extent flow) noexcept;
 
 [[nodiscard]] std::uint32_t bytes_per_pixel(Format format) noexcept;
@@ -156,9 +172,11 @@ struct alignas(4) ConstantBuffer {
 
 static_assert(sizeof(ConstantBuffer) == 48);
 
+// What a shader finds in its uniform buffer. The two models have different layouts, so only these functions fill it in.
 [[nodiscard]] ConstantBuffer constant_buffer(
     std::uint32_t index,
     const Config& config) noexcept;
+void set_timestamp(ConstantBuffer& constants, const Config& config, float timestamp) noexcept;
 
 [[nodiscard]] std::string_view format_name(Format format) noexcept;
 [[nodiscard]] std::string_view role_name(ImageRole role) noexcept;

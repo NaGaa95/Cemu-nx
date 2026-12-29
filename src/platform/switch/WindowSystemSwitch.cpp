@@ -614,6 +614,7 @@ namespace WindowSystem
 #endif
 		const std::string lsfgPerformance = Handoff("lsfg_performance", "true");
 		lsfgCfg.performanceMode = lsfgPerformance != "false" && lsfgPerformance != "0";
+		lsfgCfg.lsfg4 = Handoff("lsfg_model", "3") == "4";
 		SwitchLSFG_Configure(lsfgCfg, s_rendererBackend == "deko3d");
 
 		SwitchMakoPostConfig makoCfg{};

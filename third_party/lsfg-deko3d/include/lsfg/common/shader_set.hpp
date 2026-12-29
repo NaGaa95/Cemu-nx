@@ -23,6 +23,8 @@ struct ShaderSet {
     std::uint32_t block_size{};
     std::uint32_t low_precision_block{};
     std::uint32_t high_precision_block{};
+    // Lossless Scaling 3.3 and later: Direct3D 11 shaders, that have to be translated and have one precision only.
+    bool dxbc{};
 };
 
 inline constexpr std::uint32_t performance_offset = 23;
@@ -42,6 +44,7 @@ struct ChainSlot {
 struct ModuleRequest {
     std::string_view name;
     std::uint32_t block_index{};
+    // 0 for a shader of ours.
     std::uint32_t resource_id{};
 };
 
@@ -61,6 +64,15 @@ struct ModuleRequest {
     const ShaderSet& set,
     Precision precision,
     bool performance,
+    std::vector<ModuleRequest>& out);
+
+// Whether a DLL has LSFG 4 (Lossless Scaling 3.3 and later).
+[[nodiscard]] bool has_lsfg4(std::span<const std::uint8_t> image);
+
+[[nodiscard]] ErrorCode required_lsfg4_modules(
+    std::span<const std::uint8_t> image,
+    std::span<const pe::Resource> resources,
+    ShaderSet& set,
     std::vector<ModuleRequest>& out);
 
 [[nodiscard]] std::string_view precision_name(Precision precision) noexcept;

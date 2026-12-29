@@ -42,6 +42,7 @@ enum class Precision : std::uint32_t {
 
 inline constexpr std::uint32_t option_performance = 1U << 0U;
 inline constexpr std::uint32_t option_hdr = 1U << 1U;
+inline constexpr std::uint32_t option_lsfg4 = 1U << 2U;
 
 struct alignas(8) ManifestHeader {
     std::uint32_t magic{};

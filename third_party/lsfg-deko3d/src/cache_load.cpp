@@ -33,7 +33,8 @@ namespace {
     return left.performance == right.performance && left.hdr == right.hdr
         && left.generated_frames == right.generated_frames
         && left.flow_numerator == right.flow_numerator
-        && left.flow_denominator == right.flow_denominator;
+        && left.flow_denominator == right.flow_denominator
+        && left.lsfg4 == right.lsfg4 && left.levels == right.levels;
 }
 
 [[nodiscard]] std::uint32_t groups_for(const std::uint32_t extent, const std::uint32_t tile) noexcept {
@@ -253,12 +254,10 @@ bool accept(const cache::Loaded& cache, const Request& request, Plan& out, Rejec
         }
 
         const graph::Extent extent = out.images[dispatch.grid_image].extent;
-        const std::uint32_t tile = 1U << dispatch.grid_shift;
-
         out.dispatches.push_back(DispatchPlan{
             .pass = pass,
-            .groups_x = groups_for(extent.width, tile),
-            .groups_y = groups_for(extent.height, tile),
+            .groups_x = groups_for(extent.width, 1U << graph::grid_shift_x(dispatch)),
+            .groups_y = groups_for(extent.height, 1U << graph::grid_shift_y(dispatch)),
         });
 
         if (dispatch.stage == graph::prepass_stage) {

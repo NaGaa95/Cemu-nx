@@ -5,6 +5,9 @@
 
 #include <lsfg/common/spirv_module.hpp>
 
+#include <lsfg/dxbc.hpp>
+#include <lsfg/lsfg4.hpp>
+
 #include <algorithm>
 #include <array>
 
@@ -47,6 +50,24 @@ struct SpirvResource {
     std::size_t index{};
 };
 
+// The same shaders for Direct3D 11, which every version has.
+constexpr std::uint32_t first_dxbc_resource = 254, dxbc_block_size = 49;
+
+[[nodiscard]] bool has_dxbc(
+    const std::span<const std::uint8_t> image,
+    const std::span<const pe::Resource> resources,
+    const std::uint32_t first,
+    const std::uint32_t last) {
+    std::uint32_t found = 0;
+    for (const pe::Resource& resource : resources) {
+        if (resource.type == pe::resource_type_rcdata && resource.id >= first && resource.id <= last
+            && dxbc::is_dxbc(pe::resource_data(image, resource))) {
+            ++found;
+        }
+    }
+    return found == last - first + 1U;
+}
+
 }
 
 std::span<const ChainSlot> chain_slots() noexcept {
@@ -72,7 +93,13 @@ ErrorCode identify(
     }
 
     if (modules.empty()) {
-        return ErrorCode::shader_set_unknown;
+        if (!has_dxbc(image, resources, first_dxbc_resource, first_dxbc_resource + dxbc_block_size - 1U)) {
+            return ErrorCode::shader_set_unknown;
+        }
+        out.first_resource_id = first_dxbc_resource;
+        out.block_size = dxbc_block_size;
+        out.dxbc = true;
+        return ErrorCode::ok;
     }
 
     std::ranges::sort(modules, [](const SpirvResource& left, const SpirvResource& right) {
@@ -143,6 +170,9 @@ ErrorCode required_modules(
     if (set.block_size < minimum_block_size) {
         return ErrorCode::shader_set_unknown;
     }
+    if (set.dxbc && precision == Precision::low) {
+        return ErrorCode::unsupported;
+    }
 
     for (const ChainSlot& slot : chain_slots()) {
         const std::uint32_t block_index
@@ -168,6 +198,35 @@ ErrorCode required_modules(
     std::ranges::sort(out, [](const ModuleRequest& left, const ModuleRequest& right) {
         return left.block_index < right.block_index;
     });
+    return ErrorCode::ok;
+}
+
+bool has_lsfg4(const std::span<const std::uint8_t> image) {
+    pe::ResourceTable table;
+    return succeeded(pe::enumerate_resources(image, table))
+        && has_dxbc(image, table.resources, v4::first_resource, v4::last_resource);
+}
+
+ErrorCode required_lsfg4_modules(
+    const std::span<const std::uint8_t> image,
+    const std::span<const pe::Resource> resources,
+    ShaderSet& set,
+    std::vector<ModuleRequest>& out) {
+    out.clear();
+    set = ShaderSet{
+        .first_resource_id = v4::first_resource,
+        .block_size = v4::last_resource - v4::first_resource + 1U,
+        .dxbc = true};
+    if (!has_dxbc(image, resources, v4::first_resource, v4::last_resource)) {
+        return ErrorCode::shader_set_unknown;
+    }
+    for (const v4::Interface& interface : v4::interfaces()) {
+        out.push_back(ModuleRequest{
+            .name = "lsfg4",
+            .block_index = interface.shader,
+            .resource_id = v4::embedded(interface.shader).empty() ? interface.shader : 0U,
+        });
+    }
     return ErrorCode::ok;
 }
 

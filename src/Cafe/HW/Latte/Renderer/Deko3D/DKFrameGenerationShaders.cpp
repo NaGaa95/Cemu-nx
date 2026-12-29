@@ -31,7 +31,7 @@ namespace Deko3D::FrameGeneration
 #endif
 	}
 
-	PreparedShaders PrepareShaders(bool performance, bool request_fp16, const std::atomic_bool& cancel)
+	PreparedShaders PrepareShaders(bool performance, bool request_fp16, bool request_lsfg4, const std::atomic_bool& cancel)
 	{
 		PreparedShaders result;
 		try
@@ -58,6 +58,7 @@ namespace Deko3D::FrameGeneration
 				return result;
 			}
 
+			result.used_lsfg4 = request_lsfg4 && lsfg::shaders::has_lsfg4(image);
 			const auto digest = lsfg::sha256(image);
 			const auto t1 = std::chrono::steady_clock::now();
 			result.read_hash_ms = static_cast<u32>(
@@ -70,6 +71,7 @@ namespace Deko3D::FrameGeneration
 				lsfg::prepare::Options options;
 				options.precision = shader_precision;
 				options.graph.performance = performance;
+				options.graph.lsfg4 = result.used_lsfg4;
 
 				const auto key = lsfg::cache::cache_key({
 					image,

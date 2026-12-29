@@ -7,6 +7,9 @@
 #include "lsfg-vk-common/vulkan/shader.hpp"
 #include "lsfg-vk-common/vulkan/vulkan.hpp"
 
+#include <lsfg/dxbc.hpp>
+#include <lsfg/lsfg4.hpp>
+
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -24,15 +27,36 @@ namespace {
         return {begin, begin + sizeof(words)};
     }
 
+    /// check for the shaders as SPIR-V, which Lossless Scaling had before 3.3
+    bool hasSpirv(const std::unordered_map<uint32_t, std::vector<uint8_t>>& resources) {
+        const auto it = resources.find(303);
+        return it != resources.end() && !lsfg::dxbc::is_dxbc(it->second);
+    }
+    /// translate a Direct3D 11 shader
+    std::vector<uint8_t> translateShader(uint32_t resource,
+            const std::unordered_map<uint32_t, std::vector<uint8_t>>& resources) {
+        std::vector<uint32_t> words;
+        const auto it = resources.find(resource);
+        if (it == resources.end())
+            throw ls::error("unable to find shader with id: " + std::to_string(resource));
+        if (!lsfg::dxbc::translate(it->second, words))
+            throw ls::error("unable to translate shader with id: " + std::to_string(resource));
+
+        const auto* begin = reinterpret_cast<const uint8_t*>(words.data());
+        return {begin, begin + (words.size() * sizeof(uint32_t))};
+    }
     /// get the source code for a shader
-    const std::vector<uint8_t>& getShaderSource(uint32_t id, bool fp16, bool perf,
+    std::vector<uint8_t> getShaderSource(uint32_t id, bool fp16, bool perf,
             const std::unordered_map<uint32_t, std::vector<uint8_t>>& resources) {
         const size_t BASE_OFFSET = 49;
         const size_t OFFSET_PERF = 23;
         const size_t OFFSET_FP32 = 49;
 
-        auto it = resources.find(BASE_OFFSET + id +
-            (perf ? OFFSET_PERF : 0) +
+        const uint32_t source = id + (perf ? OFFSET_PERF : 0);
+        if (!hasSpirv(resources))
+            return translateShader(source, resources);
+
+        auto it = resources.find(BASE_OFFSET + source +
             (fp16 ? 0 : OFFSET_FP32));
         if (it == resources.end())
             throw ls::error("unable to find shader with id: " + std::to_string(id));
@@ -187,8 +211,32 @@ ShaderRegistry backend::buildShaderRegistry(const vk::Vulkan& vk, bool fp16,
             }
         },
 #undef PERF
-        .is_fp16 = fp16
+        .is_fp16 = fp16 && hasSpirv(resources)
     };
 
 #undef SHADER
+}
+
+bool backend::hasLsfg4(const std::unordered_map<uint32_t, std::vector<uint8_t>>& resources) {
+    for (uint32_t id = lsfg::v4::first_resource; id <= lsfg::v4::last_resource; ++id) {
+        const auto it = resources.find(id);
+        if (it == resources.end() || !lsfg::dxbc::is_dxbc(it->second))
+            return false;
+    }
+    return true;
+}
+
+Lsfg4Shaders backend::buildLsfg4Shaders(const vk::Vulkan& vk,
+        const std::unordered_map<uint32_t, std::vector<uint8_t>>& resources) {
+    Lsfg4Shaders shaders;
+    for (const auto& interface : lsfg::v4::interfaces()) {
+        const auto own = std::as_bytes(lsfg::v4::embedded(interface.shader));
+        const auto* begin = reinterpret_cast<const uint8_t*>(own.data());
+        shaders.passes.emplace(interface.shader, vk::Shader(vk,
+            own.empty() ? translateShader(interface.shader, resources)
+                : std::vector<uint8_t>(begin, begin + own.size()),
+            interface.sampled, interface.storage, interface.constants ? 1 : 0,
+            (interface.border ? 1 : 0) + (interface.clamp ? 1 : 0)));
+    }
+    return shaders;
 }

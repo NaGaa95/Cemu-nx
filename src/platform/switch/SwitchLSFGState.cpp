@@ -6,12 +6,15 @@
 #include <atomic>
 #include <cstdio>
 
+#include <lsfg/dll.hpp>
+
 namespace
 {
 constexpr const char* kSharedShaderDllPath = "/config/lsfg/Lossless.dll";
 constexpr const char* kShaderDllPath = "/switch/cemu/lsfg/Lossless.dll";
 
 std::atomic_bool s_installed{false};
+std::atomic_bool s_hasFp16{false};
 std::atomic_bool s_prepared{false};
 std::atomic_bool s_available{false};
 std::atomic_bool s_enabledRequested{false};
@@ -28,6 +31,7 @@ std::atomic<float> s_flowScale{0.5f};
 std::atomic<float> s_flowScale{0.25f};
 #endif
 std::atomic_bool s_performanceMode{true};
+std::atomic_bool s_lsfg4{false};
 std::atomic_bool s_useFp16{false};
 std::atomic_bool s_highRefresh120Hz{false};
 
@@ -78,11 +82,17 @@ bool SwitchLSFG_IsInstalled()
 	return s_installed.load(std::memory_order_acquire);
 }
 
+bool SwitchLSFG_HasFp16()
+{
+	return s_hasFp16.load(std::memory_order_acquire);
+}
+
 void SwitchLSFG_Configure(const SwitchLSFGConfig& config, bool deko3d)
 {
 	const bool installed = FileReadable(SwitchLSFG_DllPath());
 	const bool prepared = config.prepared && installed;
 	s_installed.store(installed, std::memory_order_release);
+	s_hasFp16.store(lsfg::dll_has_half_precision(SwitchLSFG_DllPath()), std::memory_order_release);
 	s_prepared.store(prepared, std::memory_order_release);
 	s_available.store(deko3d && prepared, std::memory_order_release);
 	s_enabledRequested.store(false, std::memory_order_release);
@@ -96,6 +106,7 @@ void SwitchLSFG_Configure(const SwitchLSFGConfig& config, bool deko3d)
 	s_targetFps.store(NormalizeTargetFps(config.targetFps), std::memory_order_release);
 	s_flowScale.store(NormalizeFlowScale(config.flowScale), std::memory_order_release);
 	s_performanceMode.store(config.performanceMode, std::memory_order_release);
+	s_lsfg4.store(config.lsfg4, std::memory_order_release);
 #if defined(__SWITCH2__)
 	s_useFp16.store(config.useFp16, std::memory_order_release);
 	s_highRefresh120Hz.store(config.highRefresh120Hz, std::memory_order_release);
@@ -118,6 +129,7 @@ SwitchLSFGConfig SwitchLSFG_GetConfig()
 	config.targetFps = s_targetFps.load(std::memory_order_acquire);
 	config.flowScale = s_flowScale.load(std::memory_order_acquire);
 	config.performanceMode = s_performanceMode.load(std::memory_order_acquire);
+	config.lsfg4 = s_lsfg4.load(std::memory_order_acquire);
 	config.useFp16 = s_useFp16.load(std::memory_order_acquire);
 	config.highRefresh120Hz = s_highRefresh120Hz.load(std::memory_order_acquire);
 	return config;
@@ -147,6 +159,11 @@ void SwitchLSFG_SetFlowScale(float flowScale)
 void SwitchLSFG_SetPerformanceMode(bool performanceMode)
 {
 	s_performanceMode.store(performanceMode, std::memory_order_release);
+}
+
+void SwitchLSFG_SetLsfg4(bool lsfg4)
+{
+	s_lsfg4.store(lsfg4, std::memory_order_release);
 }
 
 void SwitchLSFG_SetHighRefresh120Hz(bool enabled)

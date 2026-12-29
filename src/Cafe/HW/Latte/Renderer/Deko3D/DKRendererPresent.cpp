@@ -236,7 +236,7 @@ void Deko3DRenderer::State::PollFrameGeneration(bool allowDestroyGenerator)
 		{
 			framePreparationThread.reset();
 			const FrameGeneration::PreparedShaders prepared = framePreparation.get();
-			const size_t doneSlot = (framePrepPerformance ? 1u : 0u) | (framePrepFp16 ? 2u : 0u);
+			const size_t doneSlot = (framePrepPerformance ? 1u : 0u) | (framePrepFp16 ? 2u : 0u) | (framePrepLsfg4 ? 4u : 0u);
 			if (!prepared.cancelled)
 			{
 				if (!prepared.error.empty() || prepared.directory.empty())
@@ -248,12 +248,12 @@ void Deko3DRenderer::State::PollFrameGeneration(bool allowDestroyGenerator)
 				}
 				else
 				{
-					frameShaderCache[doneSlot] = {true, prepared.directory, prepared.used_fp16};
+					frameShaderCache[doneSlot] = {true, prepared.directory, prepared.used_fp16, prepared.used_lsfg4};
 					frameGenFailed = false;
 					SwitchLSFGDeko_SetAvailable(true);
 					cemuLog_log(LogType::Force,
-								"Deko3D frame generation: shaders ready (perf={}, fp16={}, cacheHit={}, hash={}ms, prep={}ms)",
-								framePrepPerformance, prepared.used_fp16, prepared.cache_hit,
+								"Deko3D frame generation: LSFG {} shaders ready (perf={}, fp16={}, cacheHit={}, hash={}ms, prep={}ms)",
+								prepared.used_lsfg4 ? "4" : "3.1", framePrepPerformance, prepared.used_fp16, prepared.cache_hit,
 								prepared.read_hash_ms, prepared.prepare_ms);
 				}
 			}
@@ -274,6 +274,7 @@ void Deko3DRenderer::State::PollFrameGeneration(bool allowDestroyGenerator)
 #else
 		const bool wantFp16 = false;
 #endif
+		const bool wantLsfg4 = dekoCfg.lsfg4;
 		const u32 wantFlowDenom = dekoCfg.flowDenominator;
 		const SwitchLSFGSchedulerConfig schedCfg{
 			.mode = cfg.mode,
@@ -282,7 +283,7 @@ void Deko3DRenderer::State::PollFrameGeneration(bool allowDestroyGenerator)
 			.displayRefreshHz = CurrentDisplayRefreshHz(),
 		};
 		const u32 wantCapacity = std::clamp(SwitchLSFGScheduler::RequiredGeneratedCapacity(schedCfg), 1u, 3u);
-		const size_t wantSlot = (wantPerf ? 1u : 0u) | (wantFp16 ? 2u : 0u);
+		const size_t wantSlot = (wantPerf ? 1u : 0u) | (wantFp16 ? 2u : 0u) | (wantLsfg4 ? 4u : 0u);
 
 		if (frameShaderCache[wantSlot].valid)
 		{
@@ -290,6 +291,7 @@ void Deko3DRenderer::State::PollFrameGeneration(bool allowDestroyGenerator)
 			{
 				framePreparedDir = frameShaderCache[wantSlot].directory;
 				framePreparedFp16 = frameShaderCache[wantSlot].usedFp16;
+				framePreparedLsfg4 = frameShaderCache[wantSlot].usedLsfg4;
 				framePreparedSlot = static_cast<int>(wantSlot);
 			}
 		}
@@ -297,24 +299,26 @@ void Deko3DRenderer::State::PollFrameGeneration(bool allowDestroyGenerator)
 		{
 			framePreparedDir.clear();
 			framePreparedFp16 = false;
+			framePreparedLsfg4 = false;
 			framePreparedSlot = -1;
 			if (framePreparation.valid())
 			{
-				if (framePrepPerformance != wantPerf || framePrepFp16 != wantFp16)
+				if (framePrepPerformance != wantPerf || framePrepFp16 != wantFp16 || framePrepLsfg4 != wantLsfg4)
 					framePreparationCancel.store(true, std::memory_order_release);
 			}
-			else if (!frameGenFailed || framePrepPerformance != wantPerf || framePrepFp16 != wantFp16)
+			else if (!frameGenFailed || framePrepPerformance != wantPerf || framePrepFp16 != wantFp16 || framePrepLsfg4 != wantLsfg4)
 			{
 				// Pre-warm shaders in the background whenever LSFG is prepared (even while disabled).
 				frameGenFailed = false;
 				framePreparationCancel.store(false, std::memory_order_release);
 				framePrepPerformance = wantPerf;
 				framePrepFp16 = wantFp16;
+				framePrepLsfg4 = wantLsfg4;
 				std::atomic_bool* cancelFlag = &framePreparationCancel;
 				auto task = std::make_shared<std::packaged_task<FrameGeneration::PreparedShaders()>>(
-					[wantPerf, wantFp16, cancelFlag] {
+					[wantPerf, wantFp16, wantLsfg4, cancelFlag] {
 						SwitchThread_AllowHelperCore("Deko3D frame generation shaders");
-						return FrameGeneration::PrepareShaders(wantPerf, wantFp16, *cancelFlag);
+						return FrameGeneration::PrepareShaders(wantPerf, wantFp16, wantLsfg4, *cancelFlag);
 					});
 				framePreparation = task->get_future();
 				framePreparationThread = std::make_unique<ShaderThread>([task] { (*task)(); });
@@ -328,17 +332,19 @@ void Deko3DRenderer::State::PollFrameGeneration(bool allowDestroyGenerator)
 			const bool needsRebuild = !frameGenerator || frameGenerator->Failed() ||
 									  frameGenPerformance != wantPerf ||
 									  frameGenFp16 != framePreparedFp16 ||
+									  frameGenLsfg4 != framePreparedLsfg4 ||
 									  frameGenFlowDenominator != wantFlowDenom ||
 									  frameGenCapacity != wantCapacity;
 			if (needsRebuild && allowDestroyGenerator)
 			{
 				frameGenerator.reset();
-				const FrameGenerationConfig genCfg{wantPerf, wantCapacity, wantFlowDenom, framePreparedFp16};
+				const FrameGenerationConfig genCfg{wantPerf, wantCapacity, wantFlowDenom, framePreparedFp16, framePreparedLsfg4};
 				frameGenerator = CreateFrameGenerator(genCfg, framePreparedDir);
 				if (frameGenerator)
 				{
 					frameGenPerformance = wantPerf;
 					frameGenFp16 = framePreparedFp16;
+					frameGenLsfg4 = framePreparedLsfg4;
 					frameGenFlowDenominator = wantFlowDenom;
 					frameGenCapacity = wantCapacity;
 					frameGenFailed = false;

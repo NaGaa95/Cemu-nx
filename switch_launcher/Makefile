@@ -19,6 +19,7 @@ BUILD		:=	build
 SOURCES		:=	source ../src/platform/switch/common
 DATA		:=	data
 INCLUDES	:=	../src/platform/switch/common \
+			../third_party/lsfg-shared/public \
 			../dependencies/ZArchive/include \
 			../build_switch/_deps/rapidjson-src/include \
 			../build_switch/_deps/libsmb2-src/include \

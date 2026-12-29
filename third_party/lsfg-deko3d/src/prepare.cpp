@@ -9,6 +9,9 @@
 #include <lsfg/common/spirv_module.hpp>
 #include <lsfg/common/version.hpp>
 
+#include <lsfg/dxbc.hpp>
+#include <lsfg/lsfg4.hpp>
+
 #include <utility>
 
 namespace lsfg::prepare {
@@ -131,16 +134,25 @@ ErrorCode run(
     if (const ErrorCode result = pe::enumerate_resources(image, table); !succeeded(result)) {
         return result;
     }
-    if (const ErrorCode result = shaders::identify(image, table.resources, out.set);
-        !succeeded(result)) {
-        return result;
-    }
-
     std::vector<shaders::ModuleRequest> requests;
-    if (const ErrorCode result = shaders::required_modules(
-            out.set, options.precision, options.graph.performance, requests);
-        !succeeded(result)) {
-        return result;
+    if (options.graph.lsfg4) {
+        if (options.precision == shaders::Precision::low) {
+            return ErrorCode::unsupported;
+        }
+        if (const ErrorCode result = shaders::required_lsfg4_modules(image, table.resources, out.set, requests);
+            !succeeded(result)) {
+            return result;
+        }
+    } else {
+        if (const ErrorCode result = shaders::identify(image, table.resources, out.set);
+            !succeeded(result)) {
+            return result;
+        }
+        if (const ErrorCode result = shaders::required_modules(
+                out.set, options.precision, options.graph.performance, requests);
+            !succeeded(result)) {
+            return result;
+        }
     }
 
     if (const ErrorCode result = graph::build(options.graph, out.contents.graph);
@@ -170,12 +182,27 @@ ErrorCode run(
     out.contents.passes.reserve(requests.size());
 
     for (const shaders::ModuleRequest& request : requests) {
-        const pe::Resource* const resource = find_resource(table, request.resource_id);
-        if (resource == nullptr) {
-            return ErrorCode::shader_set_unknown;
+        std::span<const std::uint8_t> data;
+        std::vector<std::uint32_t> translated;
+        translate::Options translation = options.translation;
+        if (request.resource_id == 0) {
+            const std::span<const std::uint32_t> own = v4::embedded(request.block_index);
+            data = {reinterpret_cast<const std::uint8_t*>(own.data()), own.size_bytes()};
+        } else {
+            const pe::Resource* const resource = find_resource(table, request.resource_id);
+            if (resource == nullptr) {
+                return ErrorCode::shader_set_unknown;
+            }
+            data = pe::resource_data(image, *resource);
         }
-
-        const std::span<const std::uint8_t> data = pe::resource_data(image, *resource);
+        if (out.set.dxbc && request.resource_id != 0) {
+            if (!dxbc::translate(data, translated)) {
+                return ErrorCode::shader_set_unknown;
+            }
+            data = {reinterpret_cast<const std::uint8_t*>(translated.data()), translated.size() * sizeof(std::uint32_t)};
+            // Direct3D 11 doesn't name the formats of storage images, and writing doesn't need them.
+            translation.unformatted_storage_image_format = spirv::ImageFormat::unknown;
+        }
 
         spirv::Inventory inventory;
         if (const ErrorCode result = spirv::inspect_bytes(data, inventory); !succeeded(result)) {
@@ -183,7 +210,7 @@ ErrorCode run(
         }
 
         translate::Module module;
-        if (const ErrorCode result = translate::to_glsl(data, options.translation, module);
+        if (const ErrorCode result = translate::to_glsl(data, translation, module);
             !succeeded(result)) {
             return result;
         }
