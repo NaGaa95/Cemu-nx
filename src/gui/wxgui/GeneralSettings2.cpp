@@ -2,6 +2,7 @@
 #include "wxgui/wxgui.h"
 #include "wxgui/GeneralSettings2.h"
 #include "wxgui/CemuApp.h"
+#include "wxgui/CemuUpdateWindow.h"
 #include "wxgui/helpers/wxControlObject.h"
 
 #include "util/helpers/helpers.h"
@@ -264,13 +265,11 @@ wxPanel* GeneralSettings2::AddGeneralPage(wxNotebook* notebook)
 			m_receive_untested_releases = new wxCheckBox(box, wxID_ANY, _("Receive untested updates"));
 			m_receive_untested_releases->SetToolTip(_("When checking for updates, include brand new and untested releases. These may contain bugs!"));
 			third_row->Add(m_receive_untested_releases, 0, botflag, 5);
-#if BOOST_OS_LINUX
-			if (!std::getenv("APPIMAGE")) {
+			if (!CemuUpdateWindow::IsUpdateSupported())
+			{
 				m_auto_update->Disable();
+				m_auto_update->SetToolTip(_("Auto-updating is not supported for this platform or release type"));
 			}
-#elif BOOST_OS_BSD // BSD users must update from source so disable auto updates
-			m_auto_update->Disable();
-#endif
 
 			box_sizer->Add(third_row, 0, wxEXPAND, 5);
 		}
@@ -1123,7 +1122,8 @@ void GeneralSettings2::StoreConfig()
 
 	wxGuiConfig.use_discord_presence = m_discord_presence->IsChecked();
 	wxGuiConfig.fullscreen_menubar = m_fullscreen_menubar->IsChecked();
-	wxGuiConfig.check_update = m_auto_update->IsChecked();
+	if (m_auto_update->IsEnabled())
+		wxGuiConfig.check_update = m_auto_update->IsChecked();
 	wxGuiConfig.save_screenshot = m_save_screenshot->IsChecked();
 	wxGuiConfig.receive_untested_updates = m_receive_untested_releases->IsChecked();
 #if BOOST_OS_LINUX && defined(ENABLE_FERAL_GAMEMODE)
@@ -1324,6 +1324,17 @@ void GeneralSettings2::ValidateConfig()
 	GetConfigHandle().Load();
 
 	auto& data = GetConfigHandle().data();
+	if ((size_t)data.audio_api >= IAudioAPI::AudioAPIEnd || !IAudioAPI::IsAudioAPIAvailable((IAudioAPI::AudioAPI)data.audio_api))
+	{
+		for (sint32 i = 0; i < IAudioAPI::AudioAPIEnd; ++i)
+		{
+			if (IAudioAPI::IsAudioAPIAvailable((IAudioAPI::AudioAPI)i))
+			{
+				data.audio_api = i;
+				break;
+			}
+		}
+	}
 	// todo
 	//data.fullscreen_scaling = min(max(data.fullscreen_scaling,))
 }
@@ -1437,13 +1448,28 @@ void GeneralSettings2::UpdateAudioDeviceList()
 	m_input_device->Append(_("Disabled"));
 	m_portal_device->Append(_("Disabled"));
 
-	const auto audio_api = (IAudioAPI::AudioAPI)GetConfig().audio_api;
-	const auto devices = IAudioAPI::GetDevices(audio_api);
-	for (auto& device : devices)
+	auto audio_api = (IAudioAPI::AudioAPI)GetConfig().audio_api;
+	if ((size_t)audio_api >= IAudioAPI::AudioAPIEnd || !IAudioAPI::IsAudioAPIAvailable(audio_api))
 	{
-		m_tv_device->Append(device->GetName(), new wxDeviceDescription(device));
-		m_pad_device->Append(device->GetName(), new wxDeviceDescription(device));
-		m_portal_device->Append(device->GetName(), new wxDeviceDescription(device));
+		audio_api = IAudioAPI::AudioAPIEnd;
+		for (sint32 i = 0; i < IAudioAPI::AudioAPIEnd; ++i)
+		{
+			if (IAudioAPI::IsAudioAPIAvailable((IAudioAPI::AudioAPI)i))
+			{
+				audio_api = (IAudioAPI::AudioAPI)i;
+				break;
+			}
+		}
+	}
+	if (audio_api != IAudioAPI::AudioAPIEnd)
+	{
+		const auto devices = IAudioAPI::GetDevices(audio_api);
+		for (auto& device : devices)
+		{
+			m_tv_device->Append(device->GetName(), new wxDeviceDescription(device));
+			m_pad_device->Append(device->GetName(), new wxDeviceDescription(device));
+			m_portal_device->Append(device->GetName(), new wxDeviceDescription(device));
+		}
 	}
 
 	const auto input_audio_api = IAudioInputAPI::Cubeb; //(IAudioAPI::AudioAPI)GetConfig().input_audio_api;
@@ -1887,7 +1913,7 @@ void GeneralSettings2::ApplyConfig()
 	m_discord_presence->SetValue(wxGUIconfig.use_discord_presence);
 	m_fullscreen_menubar->SetValue(wxGUIconfig.fullscreen_menubar);
 
-	m_auto_update->SetValue(wxGUIconfig.check_update);
+	m_auto_update->SetValue(m_auto_update->IsEnabled() && wxGUIconfig.check_update);
 	m_receive_untested_releases->SetValue(wxGUIconfig.receive_untested_updates);
 	m_save_screenshot->SetValue(wxGUIconfig.save_screenshot);
 
@@ -2142,7 +2168,8 @@ void GeneralSettings2::UpdateAudioDevice()
 				try
 				{
 					g_tvAudio = IAudioAPI::CreateDevice((IAudioAPI::AudioAPI)config.audio_api, description->GetDescription(), 48000, channels, snd_core::AX_SAMPLES_PER_3MS_48KHZ * AX_FRAMES_PER_GROUP, 16);
-					g_tvAudio->SetVolume(m_tv_volume->GetValue());
+					if (g_tvAudio)
+						g_tvAudio->SetVolume(m_tv_volume->GetValue());
 				}
 				catch (std::runtime_error& ex)
 				{
@@ -2179,7 +2206,8 @@ void GeneralSettings2::UpdateAudioDevice()
 				try
 				{
 					g_padAudio = IAudioAPI::CreateDevice((IAudioAPI::AudioAPI)config.audio_api, description->GetDescription(), 48000, channels, snd_core::AX_SAMPLES_PER_3MS_48KHZ * AX_FRAMES_PER_GROUP, 16);
-					g_padAudio->SetVolume(m_pad_volume->GetValue());
+					if (g_padAudio)
+						g_padAudio->SetVolume(m_pad_volume->GetValue());
 				}
 				catch (std::runtime_error& ex)
 				{
@@ -2249,7 +2277,8 @@ void GeneralSettings2::UpdateAudioDevice()
 				try
 				{
 					g_portalAudio = IAudioAPI::CreateDevice((IAudioAPI::AudioAPI)config.audio_api, description->GetDescription(), 8000, 1, 32, 16);
-					g_portalAudio->SetVolume(m_portal_volume->GetValue());
+					if (g_portalAudio)
+						g_portalAudio->SetVolume(m_portal_volume->GetValue());
 				}
 				catch (std::runtime_error& ex)
 				{
@@ -2451,14 +2480,15 @@ void GeneralSettings2::OnShowOnlineValidator(wxCommandEvent& event)
 
 	wxString err;
 	err << _("The following error(s) have been found:") << '\n';
+	const std::string userDataDir = _pathToUtf8(ActiveSettings::GetUserDataPath());
 
 	if (validator.otp == OnlineValidator::FileState::Missing)
-		err << _("otp.bin missing in Cemu directory") << '\n';
+		err << formatWxString(_("otp.bin missing in Cemu data directory ({})"), userDataDir) << '\n';
 	else if(validator.otp == OnlineValidator::FileState::Corrupted)
 		err << _("otp.bin is invalid") << '\n';
 
 	if (validator.seeprom == OnlineValidator::FileState::Missing)
-		err << _("seeprom.bin missing in Cemu directory") << '\n';
+		err << formatWxString(_("seeprom.bin missing in Cemu data directory ({})"), userDataDir) << '\n';
 	else if(validator.seeprom == OnlineValidator::FileState::Corrupted)
 		err << _("seeprom.bin is invalid") << '\n';
 
