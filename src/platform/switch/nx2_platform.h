@@ -23,12 +23,11 @@
 //   GPU over between Mesa, drako3d and a program's next stage.
 // - Exit: the homebrew loader runs the next program (hbmenu) in this same process. Unjoined threads would keep their
 //   stacks mirrored (and heap pages locked) and running threads would keep running, so an exit cleanup tracks every
-//   pthread and releases them after the C++ static destructors. A lookup of usb:hs (never answered under kaiHEN,
-//   which would block every later program's lookups) is refused.
+//   pthread and releases them after the C++ static destructors.
 //
 // Link every program that compiles this file with:
 //   -Wl,--wrap=hidInitializeKeyboard -Wl,--wrap=hidInitializeMouse -Wl,--wrap=hidInitializeTouchScreen
-//   -Wl,--wrap=__syscall_thread_create -Wl,--wrap=smGetServiceWrapper (the exit cleanup and the usb:hs refusal)
+//   -Wl,--wrap=__syscall_thread_create (the exit cleanup)
 #pragma once
 
 #if defined(__SWITCH2__)

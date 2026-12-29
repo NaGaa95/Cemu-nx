@@ -315,13 +315,13 @@ if (PLATFORM_SWITCH)
 	target_link_options(CemuBin PRIVATE "-Wl,--wrap=argvSetup")
 	if(NINTENDO_SWITCH2)
 		# nx2_platform.c and its link wraps (see nx2_platform.h); --wrap=atexit lets main_switch.cpp run drako3d's GPU
-		# release on the _Exit path. kaihen: kaiHEN's JIT provider. No libusbhsfs: usb:hs never answers under kaiHEN.
+		# release on the _Exit path. kaihen: kaiHEN's JIT provider.
 		target_link_options(CemuBin PRIVATE
 			"-Wl,--wrap=hidInitializeKeyboard" "-Wl,--wrap=hidInitializeMouse"
 			"-Wl,--wrap=hidInitializeTouchScreen" "-Wl,--wrap=__syscall_thread_create"
-			"-Wl,--wrap=smGetServiceWrapper" "-Wl,--wrap=atexit")
+			"-Wl,--wrap=atexit")
 		target_link_libraries(CemuBin PRIVATE SwitchVulkanDriver imguiImpl
-			smb2 kaihen
+			smb2 libusbhsfs kaihen
 			"-Wl,--whole-archive" CemuResource "-Wl,--no-whole-archive")
 	else()
 	# The headless build still consumes fonts through imgui.

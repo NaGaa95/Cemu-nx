@@ -33,7 +33,8 @@ INCLUDES	:=	../src/platform/switch/common \
 			../dependencies/ZArchive/include \
 			source
 EXTRA_INCLUDES	:=	$(SWITCH2_CORE_BUILD)/_deps/rapidjson-src/include \
-			$(SWITCH2_CORE_BUILD)/_deps/libsmb2-src/include
+			$(SWITCH2_CORE_BUILD)/_deps/libsmb2-src/include \
+			$(SWITCH2_CORE_BUILD)/_deps/libusbhsfs-src/include
 ROMFS		:=	romfs_nx2	# the Switch 2 cores
 ICON		:=	Cemu.jpg
 
@@ -60,10 +61,11 @@ ASFLAGS	:=	$(ARCH)
 LDFLAGS	=	-specs=$(DEVKITPRO)/libounce/switch.specs $(ARCH) -Wl,-Map,$(notdir $*.map) \
 			-Wl,--gc-sections -Wl,--build-id=none \
 			-Wl,--wrap=hidInitializeKeyboard -Wl,--wrap=hidInitializeMouse \
-			-Wl,--wrap=hidInitializeTouchScreen -Wl,--wrap=__syscall_thread_create \
-			-Wl,--wrap=smGetServiceWrapper
+			-Wl,--wrap=hidInitializeTouchScreen -Wl,--wrap=__syscall_thread_create
 
-STORAGE_LIBS := $(SWITCH2_CORE_BUILD)/_deps/libsmb2-build/lib/libsmb2.a
+STORAGE_LIBS := $(SWITCH2_CORE_BUILD)/_deps/libsmb2-build/lib/libsmb2.a \
+				$(SWITCH2_CORE_BUILD)/_deps/libusbhsfs-build/liblibusbhsfs.a \
+				$(PORTLIBS)/lib/libntfs-3g.a
 ARCHIVE_LIBS := $(SWITCH2_CORE_BUILD)/dependencies/ZArchive/libzarchive.a
 # (the SDK's libEGL.a is a linker script for its merged EGL/GL/NVK archive, -lmesa_local)
 MESA_LIBS := $(SWITCH2_MESA_SDK)/lib/libEGL.a

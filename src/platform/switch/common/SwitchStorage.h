@@ -43,6 +43,12 @@ uint64_t UsbStatusGeneration();
 void SetUsbStatusCallback(UsbStatusCallback callback, void* userData = nullptr);
 UsbSnapshot GetUsbSnapshot();
 std::string ResolveUsbPath(const std::string& id);
+// A drive of the Switch 2 can't be ejected: it can be unplugged as soon as nothing is written to it.
+#ifdef __SWITCH2__
+inline constexpr bool CanEjectUsb = false;
+#else
+inline constexpr bool CanEjectUsb = true;
+#endif
 bool SafelyEjectUsb(const std::string& id, std::string* error = nullptr);
 bool MountSmb(const SmbShare& share, std::string* error = nullptr,
               const std::atomic_bool* cancel = nullptr);

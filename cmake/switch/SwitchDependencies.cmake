@@ -299,9 +299,11 @@ FetchContent_MakeAvailable(libsmb2)
 target_compile_options(smb2 PRIVATE -UNEED_READV -UNEED_WRITEV)
 target_compile_definitions(smb2 PRIVATE AES128_ECB_encrypt=smb2_AES128_ECB_encrypt)
 
-# USB drives (libusbhsfs) are Switch-only: on the Switch 2, kaiHEN's usb:hs never answers and every later program's
-# service lookups then hang until a reboot, so the Switch 2 build never opens it (SwitchUsbHsFsStub.h).
+# The Switch 2 has another version of usb:hs.
 if(NINTENDO_SWITCH2)
+	set(USBHS2_GUARD_FILE "sdmc:/switch/cemu/.usb_init")
+	include("${CMAKE_SOURCE_DIR}/dist/switch/libusbhsfs/switch2/UsbHsFs.cmake")
+	usbhsfs_switch2_fetch()
 	return()
 endif()
 

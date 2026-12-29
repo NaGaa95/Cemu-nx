@@ -658,19 +658,4 @@ __attribute__((constructor(102))) static void nx2RegisterExitCleanup(void)
 	atexit(nx2ExitCleanup);
 }
 
-// ------------------------------------------------------------------------------------------------ service lookups
-// kaiHEN's SM proxy forwards every program's lookups on one shared SM session, and SM answers a lookup of a service
-// nobody registered only once it is registered: such a lookup blocks that session, and every later program's
-// lookups (hbmenu's included), until kaiHEN restarts. usb:hs is never answered, so it is refused here
-// (-Wl,--wrap=smGetServiceWrapper).
-Result __real_smGetServiceWrapper(Service* service_out, SmServiceName name);
-Result __wrap_smGetServiceWrapper(Service* service_out, SmServiceName name);
-
-Result __wrap_smGetServiceWrapper(Service* service_out, SmServiceName name)
-{
-	if (strncmp(name.name, "usb:hs", 6) == 0)
-		return MAKERESULT(Module_Libnx, LibnxError_NotFound);
-	return __real_smGetServiceWrapper(service_out, name);
-}
-
 #endif  // __SWITCH2__

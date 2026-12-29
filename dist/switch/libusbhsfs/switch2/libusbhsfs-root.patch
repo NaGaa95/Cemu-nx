@@ -1,0 +1,24 @@
+diff --git a/source/fatfs/ff_dev.c b/source/fatfs/ff_dev.c
+index 14d3a68..2b4eb70 100644
+--- a/source/fatfs/ff_dev.c
++++ b/source/fatfs/ff_dev.c
+@@ -355,9 +355,16 @@ static int ffdev_stat(struct _reent *r, const char *file, struct stat *st)
+ 
+     USBHSFS_LOG_MSG("Getting stats for \"%s\" (\"%s\").", file, __usbhsfs_dev_path_buf);
+ 
+-    /* Get stats. */
+-    res = ff_stat(__usbhsfs_dev_path_buf, &info);
+-    if (res != FR_OK) ff_set_error_and_exit(ffdev_translate_error(res));
++    /* Get stats. FatFs has none for the root directory. */
++    const char *name = (strchr(__usbhsfs_dev_path_buf, ':') + 1);
++    if (name[strspn(name, "/")])
++    {
++        res = ff_stat(__usbhsfs_dev_path_buf, &info);
++        if (res != FR_OK) ff_set_error_and_exit(ffdev_translate_error(res));
++    } else {
++        info.fattrib = AM_DIR;
++        info.fdate = ((1 << 5) | 1);
++    }
+ 
+     /* Fill stat info. */
+     ffdev_fill_stat(st, &info);

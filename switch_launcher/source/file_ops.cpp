@@ -1,9 +1,7 @@
 #include "file_ops.h"
 
 #include <switch.h>
-#ifndef __SWITCH2__
 #include <usbhsfs.h>
-#endif
 
 #include <algorithm>
 #include <cctype>
@@ -129,13 +127,9 @@ private:
 
 bool OnCard(const std::string &path) { return path.compare(0, 6, "sdmc:/") == 0; }
 
-bool OnFat32Drive([[maybe_unused]] const std::string &path) {
-#ifndef __SWITCH2__
+bool OnFat32Drive(const std::string &path) {
   UsbHsFsDevice drive{};
   return path.compare(0, 3, "ums") == 0 && usbHsFsGetDeviceByPath(path.c_str(), &drive) && drive.fs_type <= UsbHsFsDeviceFileSystemType_FAT32;
-#else
-  return false;
-#endif
 }
 
 int Create(const std::string &path, uint64_t size) {

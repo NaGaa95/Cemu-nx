@@ -3993,7 +3993,7 @@ static std::string runFileBrowser(const std::string &start,BrowserMode mode) {
     while(!rebuild){
       if(!beginUiFrame()||railLeaving()) return {};
       if(current.empty()&&SwitchStorage::UsbStatusGeneration()!=usbGeneration) break;   // (a drive came or went)
-      const bool canEject=mode==BrowserMode::Manage&&
+      const bool canEject=SwitchStorage::CanEjectUsb&&mode==BrowserMode::Manage&&
         !usbLocationForPath(current.empty()?items[sel].path:current).empty();
       SDL_Event event; navRepeat();
       while(!rebuild&&pollUiEvent(event)){
@@ -4005,7 +4005,7 @@ static std::string runFileBrowser(const std::string &start,BrowserMode mode) {
         } else if(input.kind==RowInput::Button){
           if(input.value==BTN_X){ if(browserActions(items[sel],mode,list.RowRect(sel))) rebuild=true; }
           else if(input.value==BTN_Y&&mode==BrowserMode::Manage&&!current.empty()&&!g_fileClipboard.path.empty()){ executePaste(current); rebuild=true; }
-          else if(input.value==SDL_CONTROLLER_BUTTON_START&&mode==BrowserMode::Manage){
+          else if(SwitchStorage::CanEjectUsb&&input.value==SDL_CONTROLLER_BUTTON_START&&mode==BrowserMode::Manage){
             std::string stableId=!items[sel].stableId.empty()?items[sel].stableId:usbLocationForPath(current.empty()?items[sel].path:current);
             if(stableId.empty()) continue;
             std::string label=items[sel].label;

@@ -59,7 +59,8 @@ Access-time updates are disabled to avoid metadata writes during game reads.
 System files stay hidden and file read-only attributes are respected. Volumes
 left hibernated by Windows are not forced to mount: fully shut down Windows
 and safely eject the drive before connecting it. Use the launcher's **Safely
-eject USB drive** action before unplugging it from the Switch.
+eject USB drive** action before unplugging it from the Switch. The Switch 2 has
+no such action: unplug the drive once nothing is being written to it.
 
 NTFS support links the GPL-2.0-or-later NTFS-3G library; see the upstream
 [libusbhsfs licensing notes](https://github.com/ITotalJustice/libusbhsfs#licensing).
