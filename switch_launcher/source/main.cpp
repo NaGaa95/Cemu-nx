@@ -4122,6 +4122,11 @@ static ui::Row optionRow(const Opt &o,bool enabled=true) {
   if(isSwitchOption(o)){
     row.kind=ui::Row::Toggle;
     row.on=switchLabelIsOn(o.ch[choiceIdx(o)].label);
+    if(isCpuBoostOption(o)){
+      row.kind=ui::Row::Card;
+      row.value=tr(row.on?"On":"Off");
+      row.detail=tr("Higher CPU clock, lower GPU clock");
+    }
     return row;
   }
   row.value=optValue(o);
@@ -4556,12 +4561,9 @@ static int s_setSel[2][SCR_COUNT]{};
 static void runSettings(int scr, const char *ctx) {
   Screen S=g_screens[scr];
   const bool perGame=g_active!=&g_global;
-  // The CPU boost is the same for every game, and has a group of its own.
-  std::vector<ui::List::Group> groups;
-  if(isCpuBoostOption(S.opts[0])){
-    if(perGame){ ++S.opts; --S.n; }
-    else groups={{0,""},{1,""}};
-  }
+  // The CPU boost is the same for every game.
+  if(perGame&&isCpuBoostOption(S.opts[0])){ ++S.opts; --S.n; }
+  const bool card=isCpuBoostOption(S.opts[0]);
   int &sel=s_setSel[perGame][scr];
   std::vector<int> visible;
   const auto rebuildVisible=[&]{
@@ -4585,7 +4587,7 @@ static void runSettings(int scr, const char *ctx) {
     return optionRow(o,optionEnabled(scr,o));
   };
   const PageScope page([&]{
-    list.Layout(drawPageFrame(tr(S.title)),(int)visible.size(),groups,true);
+    list.Layout(drawPageFrame(tr(S.title)),(int)visible.size(),{},true,card);
     drawRows(list,sel,row);
   });
   const auto checkFrameGeneration=[&](const Opt &option){

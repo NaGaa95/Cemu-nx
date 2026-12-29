@@ -53,11 +53,13 @@ constexpr const char *ICONS[] = {
   R"(<path d="M7 3.5h7l4 4V20a1 1 0 0 1 -1 1H7a1 1 0 0 1 -1 -1V4.5a1 1 0 0 1 1 -1zM14 3.5V8h4"/>)",
   R"(<path d="M5 3h11l4 4v13a1 1 0 0 1 -1 1H5a1 1 0 0 1 -1 -1V4a1 1 0 0 1 1 -1z"/><path d="M8 3v5h7V3M7 21v-7h10v7"/>)",
   R"(<path d="M19.6 7.4a4.8 4.8 0 0 1 -6.3 6L7.6 19.1a1.9 1.9 0 0 1 -2.7 -2.7l5.7 -5.7a4.8 4.8 0 0 1 6 -6.3l-2.8 2.8l.5 2.5l2.5 .5z"/>)",
+  R"(<rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 2.4V5M15 2.4V5M9 19v2.6M15 19v2.6M2.4 9H5M2.4 15H5M19 9h2.6M19 15h2.6"/>)",
+  R"(<path fill="#fff" stroke-width=".7" d="M13.2 7.1L8.9 12.8h2.8l-.9 4.1l4.3 -5.7h-2.8z"/>)",
 };
 static_assert(std::size(ICONS) == (size_t)Icon::None);
 
 constexpr int ROUND_SIZES[] = {32, 96};
-constexpr float INSET = 10, HEADING = 34, GROUP_GAP = 14, ROW_PADDING = 16, ARROW = 34;
+constexpr float INSET = 10, HEADING = 34, GROUP_GAP = 14, ROW_PADDING = 16, ARROW = 34, CARD_HEIGHT = 100;
 constexpr int ROW_TEXT = 20;
 
 // An image out of focus, kept for as long as it's shown.
@@ -727,11 +729,17 @@ SDL_FRect DrawCard(const SDL_FRect &rect, const Card &card, bool selected, SDL_F
   return picture;
 }
 
-void List::Layout(const SDL_FRect &area, int count, std::vector<Group> groups, bool fill) {
+float List::Height(int index) const { return card_ && index == 0 ? CARD_HEIGHT : ROW_HEIGHT; }
+
+void List::Layout(const SDL_FRect &area, int count, std::vector<Group> groups, bool fill, bool card) {
   groups_ = std::move(groups);
   if (groups_.empty() || groups_[0].first != 0) {
     groups_.insert(groups_.begin(), Group{});
   }
+  if (card && (groups_.size() == 1 || groups_[1].first != 1)) {
+    groups_.insert(groups_.begin() + 1, Group{1, {}});
+  }
+  card_ = card;
   count_ = count;
   tops_.resize(count);
   float y = INSET;
@@ -742,7 +750,7 @@ void List::Layout(const SDL_FRect &area, int count, std::vector<Group> groups, b
       ++group;
     }
     tops_[i] = y;
-    y += ROW_HEIGHT;
+    y += Height(i);
   }
   content_ = y + INSET;
   panel_ = {area.x, area.y, area.w, fill ? area.h : std::min(area.h, content_)};
@@ -750,7 +758,7 @@ void List::Layout(const SDL_FRect &area, int count, std::vector<Group> groups, b
 
 SDL_FRect List::RowRect(int index) const {
   const float top = index >= 0 && index < (int)tops_.size() ? tops_[index] : 0;
-  return {panel_.x + 14, panel_.y + top - std::max(0.f, scroll_), panel_.w - 28, ROW_HEIGHT};
+  return {panel_.x + 14, panel_.y + top - std::max(0.f, scroll_), panel_.w - 28, Height(index)};
 }
 
 int List::Hit(float x, float y) const {
@@ -776,12 +784,36 @@ int List::HitArrow(const Row &row, float x) const {
   return x >= box.x + box.w ? 1 : x >= box.x - ARROW && x < box.x ? -1 : 0;
 }
 
+// The logo lights up with the switch.
+static void DrawCardRow(const SDL_FRect &rect, const Row &item, bool selected) {
+  constexpr float BADGE = 72, PADDING = 14, SWITCH = 38;
+  const float middle = rect.y + rect.h / 2;
+  Round(rect, 18, selected ? INK : item.on ? TILE_SELECTED : FAINT);
+
+  const SDL_FRect badge{rect.x + PADDING, middle - BADGE / 2, BADGE, BADGE};
+  Round(badge, 18, selected ? TILE_FOCUSED : item.on ? SDL_Color{61, 183, 235, 52} : BUTTON);
+  const float center = badge.x + BADGE / 2;
+  Symbol(Icon::Chip, center, middle, 56, item.on ? BLUE : SOFT);
+  Symbol(Icon::Bolt, center, middle, 56, item.on ? SDL_Color{255, 208, 92, 255} : SOFT);
+
+  float right = rect.x + rect.w - 24;
+  Switch(right, middle, SWITCH, item.on, item.enabled, ROW_SWITCH);
+  right -= std::round(SWITCH * 56 / 30) + 16;
+  const float width = TextWidth(item.value, 22) + 2;
+  Line({right - width, rect.y, width, rect.h}, item.value, 22, selected ? ON_INK : item.on ? INK : SOFT, 1, true);
+  right -= width + 20;
+
+  const float left = badge.x + BADGE + 20, title = LineHeight(25), detail = LineHeight(18), top = middle - (title + detail + 2) / 2;
+  Line({left, top, right - left, title}, item.label, 25, selected ? ON_INK : INK, -1, false, true);
+  Line({left, top + title + 2, right - left, detail}, item.detail, 18, selected ? SDL_Color{58, 74, 98, 255} : SOFT, -1, selected);
+}
+
 void List::Draw(int selection, const std::function<Row(int)> &row) {
   auto startsGroup = [&](int i) { return std::any_of(groups_.begin(), groups_.end(), [&](const Group &group) { return group.first == i; }); };
   const float last = std::max(0.f, content_ - panel_.h);
   if (selection >= 0 && selection < count_) {
     const float above = startsGroup(selection) ? HEADING + INSET : ROW_HEIGHT * .7f;
-    const float below = ROW_HEIGHT + (selection + 1 == count_ ? INSET : ROW_HEIGHT * .7f);
+    const float below = Height(selection) + (selection + 1 == count_ ? INSET : ROW_HEIGHT * .7f);
     const float high = tops_[selection] - above;
     target_ = std::clamp(target_, std::min(high, tops_[selection] + below - panel_.h), high);
   }
@@ -797,7 +829,7 @@ void List::Draw(int selection, const std::function<Row(int)> &row) {
   const Clip clip({panel_.x, panel_.y + 4, panel_.w, panel_.h - 8});
   for (size_t i = 0; i < groups_.size(); ++i) {
     const int begin = groups_[i].first, end = i + 1 < groups_.size() ? groups_[i + 1].first : count_;
-    if (begin >= end) {
+    if (begin >= end || (card_ && begin == 0)) {
       continue;
     }
     const float title = groups_[i].title.empty() ? 0 : HEADING;
@@ -812,6 +844,10 @@ void List::Draw(int selection, const std::function<Row(int)> &row) {
     }
     const Row item = row(i);
     const bool selected = i == selection;
+    if (item.kind == Row::Card) {
+      DrawCardRow(rect, item, selected);
+      continue;
+    }
     const float middle = rect.y + rect.h / 2;
     if (selected) {
       Round(rect, 14, INK);
