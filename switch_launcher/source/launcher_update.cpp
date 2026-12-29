@@ -22,7 +22,7 @@
 #include <unistd.h>
 
 #ifndef CEMU_SWITCH_RELEASE_VERSION
-#define CEMU_SWITCH_RELEASE_VERSION "1.3.6"
+#define CEMU_SWITCH_RELEASE_VERSION "1.3.7"
 #endif
 
 namespace
