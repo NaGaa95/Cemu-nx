@@ -55,6 +55,7 @@ constexpr const char *ICONS[] = {
   R"(<path d="M19.6 7.4a4.8 4.8 0 0 1 -6.3 6L7.6 19.1a1.9 1.9 0 0 1 -2.7 -2.7l5.7 -5.7a4.8 4.8 0 0 1 6 -6.3l-2.8 2.8l.5 2.5l2.5 .5z"/>)",
   R"(<rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 2.4V5M15 2.4V5M9 19v2.6M15 19v2.6M2.4 9H5M2.4 15H5M19 9h2.6M19 15h2.6"/>)",
   R"(<path fill="#fff" stroke-width=".7" d="M13.2 7.1L8.9 12.8h2.8l-.9 4.1l4.3 -5.7h-2.8z"/>)",
+  R"(<circle cx="8" cy="16" r="4.2"/><path d="M11 13L19.5 4.5M15.5 8.5l3.2 3.2"/>)",
 };
 static_assert(std::size(ICONS) == (size_t)Icon::None);
 
@@ -729,9 +730,9 @@ SDL_FRect DrawCard(const SDL_FRect &rect, const Card &card, bool selected, SDL_F
   return picture;
 }
 
-float List::Height(int index) const { return card_ && index == 0 ? CARD_HEIGHT : ROW_HEIGHT; }
+float List::Height(int index) const { return card_ && index == 0 ? CARD_HEIGHT : rowHeight_; }
 
-void List::Layout(const SDL_FRect &area, int count, std::vector<Group> groups, bool fill, bool card) {
+void List::Layout(const SDL_FRect &area, int count, std::vector<Group> groups, bool fill, bool card, float rowHeight) {
   groups_ = std::move(groups);
   if (groups_.empty() || groups_[0].first != 0) {
     groups_.insert(groups_.begin(), Group{});
@@ -740,6 +741,7 @@ void List::Layout(const SDL_FRect &area, int count, std::vector<Group> groups, b
     groups_.insert(groups_.begin() + 1, Group{1, {}});
   }
   card_ = card;
+  rowHeight_ = rowHeight;
   count_ = count;
   tops_.resize(count);
   float y = INSET;
@@ -834,7 +836,7 @@ void List::Draw(int selection, const std::function<Row(int)> &row) {
     }
     const float title = groups_[i].title.empty() ? 0 : HEADING;
     const SDL_FRect first = RowRect(begin);
-    Round({first.x, first.y - title, first.w, (end - begin) * ROW_HEIGHT + title}, 14, FAINT);
+    Round({first.x, first.y - title, first.w, (end - begin) * rowHeight_ + title}, 14, FAINT);
     Line({first.x + ROW_PADDING, first.y - title + 3, first.w - ROW_PADDING * 2, title}, groups_[i].title, 16, SOFT);
   }
   for (int i = 0; i < count_; ++i) {
@@ -855,7 +857,13 @@ void List::Draw(int selection, const std::function<Row(int)> &row) {
     const SDL_Color label = !item.enabled ? DISABLED : selected ? ON_INK : item.labelColor;
     const SDL_Color value = !item.enabled ? DISABLED : selected ? ON_INK : item.valueColor;
     float left = rect.x + ROW_PADDING, right = rect.x + rect.w - ROW_PADDING;
-    if (item.icon != Icon::None) {
+    const bool tall = !item.detail.empty();
+    if (tall) {
+      const float size = rect.h - 16;
+      Round({rect.x + 8, rect.y + 8, size, size}, 12, selected ? SDL_Color{11, 20, 34, 26} : FAINT);
+      Symbol(item.icon, rect.x + 8 + size / 2, middle, 32, selected ? ON_INK : INK);
+      left = rect.x + 8 + size + 16;
+    } else if (item.icon != Icon::None) {
       Symbol(item.icon, left + 13, middle, 28, label);
       left += 38;
     }
@@ -876,6 +884,11 @@ void List::Draw(int selection, const std::function<Row(int)> &row) {
       const float width = std::min(TextWidth(item.value, ROW_TEXT) + 2, rect.w * .55f);
       Line({right - width, rect.y, width, rect.h}, item.value, ROW_TEXT, value, 1, selected);
       right -= width + 20;
+    }
+    if (tall) {
+      Line({left, middle - 27, right - left, 28}, item.label, ROW_TEXT, label, -1, selected);
+      Line({left, middle + 2, right - left, 24}, item.detail, 16, selected ? ON_INK : SOFT, -1, selected);
+      continue;
     }
     Line({left, rect.y, right - left, rect.h}, item.label, ROW_TEXT, label, -1, selected);
   }

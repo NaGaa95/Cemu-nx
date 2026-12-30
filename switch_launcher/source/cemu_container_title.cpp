@@ -565,26 +565,63 @@ uint64_t readDiscTitleId(const std::string &path, const std::string &keysPath,
 
 } // namespace
 
-bool cemu_hasConfiguredDiscKey(const std::string &keysPath) {
-  AesKey exampleKey{};
-  if (!parseKey("541b9889519b27d363cd21604b97c67a", exampleKey))
-    return false;
+static bool isExampleKey(const AesKey &key) {
+  AesKey example{};
+  return parseKey("541b9889519b27d363cd21604b97c67a", example) && key == example;
+}
 
-  FILE *file = fopen(keysPath.c_str(), "r");
-  if (!file)
-    return false;
-
-  bool configured = false;
-  char line[1024];
-  while (fgets(line, sizeof(line), file)) {
-    AesKey key{};
-    if (parseKey(line, key) && key != exampleKey) {
-      configured = true;
-      break;
+static std::vector<AesKey> configuredKeys(const std::string &keysPath) {
+  std::vector<AesKey> keys;
+  if (FILE *file = fopen(keysPath.c_str(), "r")) {
+    char line[1024];
+    while (fgets(line, sizeof(line), file)) {
+      AesKey key{};
+      if (parseKey(line, key) && !isExampleKey(key))
+        addKey(keys, key);
     }
+    fclose(file);
   }
-  fclose(file);
-  return configured;
+  return keys;
+}
+
+int cemu_countDiscKeys(const std::string &keysPath) {
+  return (int)configuredKeys(keysPath).size();
+}
+
+int cemu_addDiscKeys(const std::string &text, const std::string &keysPath, bool &written) {
+  written = true;
+  std::vector<AesKey> keys = configuredKeys(keysPath);
+  const size_t before = keys.size();
+  std::string added;
+  bool found = false;
+  for (size_t start = 0; start < text.size();) {
+    const size_t end = std::min(text.find('\n', start), text.size());
+    std::string line = text.substr(start, end - start);
+    start = end + 1;
+    AesKey key{};
+    if (!parseKey(line, key) || isExampleKey(key))
+      continue;
+    found = true;
+    const size_t known = keys.size();
+    addKey(keys, key);
+    if (keys.size() == known)
+      continue;
+    line.erase(line.find_last_not_of("\r\n\t ") + 1);
+    added += line + "\r\n";
+  }
+  if (!found)
+    return -1;
+  if (added.empty())
+    return 0;
+  FILE *file = fopen(keysPath.c_str(), "ab");
+  if (!file) {
+    written = false;
+    return 0;
+  }
+  // (the last line can lack its end)
+  written = fputs("\r\n", file) >= 0 && fwrite(added.data(), 1, added.size(), file) == added.size();
+  written = fclose(file) == 0 && written;
+  return (int)(keys.size() - before);
 }
 
 uint64_t cemu_readContainerBaseTitleId(const std::string &path,

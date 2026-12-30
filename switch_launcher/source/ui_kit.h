@@ -43,7 +43,7 @@ constexpr float RAIL_GAP = 20, RAIL_PITCH = 54;
 
 enum class Icon {
   Play, Settings, Display, Sound, Pad, Network, System, Cup, Cheats, Exit, Frames, Delete, Disc, Info, Players, Back, Next,
-  Check, Reset, Clock, Grid, Download, Star, Folder, Brush, Home, Edit, Image, Broom, Card, Usb, Plus, File, Save, Wrench, Chip, Bolt, None
+  Check, Reset, Clock, Grid, Download, Star, Folder, Brush, Home, Edit, Image, Broom, Card, Usb, Plus, File, Save, Wrench, Chip, Bolt, Key, None
 };
 
 void Init(SDL_Renderer *renderer);
@@ -139,7 +139,8 @@ struct Card {
 SDL_FRect DrawCard(const SDL_FRect &rect, const Card &card, bool selected, SDL_FRect *button = nullptr);
 
 struct Row {
-  // A card is a switch too, with its detail below the label and its value beside the switch.
+  // A card is a switch too, with its detail below the label and its value beside the switch. Other rows can have a
+  // detail in a list with tall rows; their icon is larger then.
   enum Kind { Value, Opens, Stepped, Toggle, Card };
   std::string label, value, detail;
   Kind kind = Value;
@@ -159,7 +160,7 @@ public:
   };
   // Set before every use. With fill, the panel keeps its height when there are few rows. With card, the first row is a
   // card: taller, and apart from the others.
-  void Layout(const SDL_FRect &area, int count, std::vector<Group> groups = {}, bool fill = false, bool card = false);
+  void Layout(const SDL_FRect &area, int count, std::vector<Group> groups = {}, bool fill = false, bool card = false, float rowHeight = ROW_HEIGHT);
   void Draw(int selection, const std::function<Row(int)> &row);
   // The row at a point, or -1.
   int Hit(float x, float y) const;
@@ -176,7 +177,7 @@ private:
   SDL_FRect panel_{};
   std::vector<Group> groups_;
   std::vector<float> tops_;
-  float content_ = 0, scroll_ = -1, target_ = 0;
+  float content_ = 0, scroll_ = -1, target_ = 0, rowHeight_ = ROW_HEIGHT;
   int count_ = 0;
   bool card_ = false;
 };

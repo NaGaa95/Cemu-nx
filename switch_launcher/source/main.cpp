@@ -1058,6 +1058,8 @@ static void toast(const char *msg);
 static void modalMessage(const char *title, const std::vector<std::string> &lines);
 static void gfxPackScreen(uint64_t filterTitleId);
 static void shaderPacksScreen();
+static void keysScreen();
+static void setupScreen();
 // danger is what the second button does, if that can't be undone. It's red, and isn't selected at first.
 static bool confirmBox(const char *title, const std::vector<std::string> &lines,const char *danger=nullptr);
 static void runUpdateScreen();
@@ -3736,7 +3738,7 @@ static void networkSharesScreen() {
   }
 }
 
-enum class BrowserMode { SelectFolder, SelectImage, Manage };
+enum class BrowserMode { SelectFolder, SelectImage, SelectKeys, Manage };
 enum class BrowserItemKind { Use, Up, Paste, Favorite, Directory, File, Location, Smb, ManageSmb };
 struct BrowserItem {
   std::string label,path;
@@ -3862,10 +3864,11 @@ static std::vector<BrowserItem> browserItems(const std::string &current,BrowserM
     const bool directory=entry.folder;
     if(!directory&&(!entry.file||mode==BrowserMode::SelectFolder)) continue;
     const std::string path=join(current,entry.name);
-    if(!directory&&mode==BrowserMode::SelectImage){
+    if(!directory&&(mode==BrowserMode::SelectImage||mode==BrowserMode::SelectKeys)){
       const size_t dot=path.find_last_of('.');std::string extension=dot==std::string::npos?std::string{}:path.substr(dot);
       std::transform(extension.begin(),extension.end(),extension.begin(),[](unsigned char value){return (char)std::tolower(value);});
-      if(extension!=".png"&&extension!=".jpg"&&extension!=".jpeg"&&extension!=".webp"&&extension!=".bmp")continue;
+      if(mode==BrowserMode::SelectKeys){ if(extension!=".txt"&&extension!=".bin")continue; }
+      else if(extension!=".png"&&extension!=".jpg"&&extension!=".jpeg"&&extension!=".webp"&&extension!=".bmp")continue;
     }
     entries.push_back({entry.name+(directory?"/":""),path,directory?BrowserItemKind::Directory:BrowserItemKind::File,directory,
                        directory?"":installedSizeText(entry.size)});
@@ -3978,7 +3981,8 @@ static std::string runFileBrowser(const std::string &start,BrowserMode mode) {
   ui::List list;
   const PageScope page([&]{
     const char *title=mode==BrowserMode::Manage?"File manager":
-                      mode==BrowserMode::SelectImage?"Select local cover":"Select game folder";
+                      mode==BrowserMode::SelectImage?"Select local cover":
+                      mode==BrowserMode::SelectKeys?"Select a key file":"Select game folder";
     const SDL_FRect panel=drawPageFrame(uiText(title),{},current.empty()?uiText("Locations"):current);
     const auto entry=std::find_if(items.begin(),items.end(),[](const BrowserItem &item){
       return item.kind==BrowserItemKind::Directory||item.kind==BrowserItemKind::File; });
@@ -4039,7 +4043,7 @@ static std::string runFileBrowser(const std::string &start,BrowserMode mode) {
           else if(item.kind==BrowserItemKind::Up){ left=current; current=item.path; sel=0; rebuild=true; }
           else if(item.kind==BrowserItemKind::ManageSmb){ networkSharesScreen(); sel=0; rebuild=true; }
           else if(item.kind==BrowserItemKind::Directory){ current=item.path; sel=0; rebuild=true; }
-          else if(item.kind==BrowserItemKind::File&&mode==BrowserMode::SelectImage) return item.path;
+          else if(item.kind==BrowserItemKind::File&&mode!=BrowserMode::Manage) return item.path;
           else if(item.kind==BrowserItemKind::Location||item.kind==BrowserItemKind::Smb){
             if(ensurePathMounted(item.path)){ current=item.path; sel=0; rebuild=true; }
           }
@@ -5023,7 +5027,7 @@ static bool installedContentScreen(uint64_t baseTitleFilter = 0) {
 
 static void libraryStorageScreen() {
   static int sel=0;
-  constexpr int rowCount=7;
+  enum Item { Folders, Files, Shares, Keys, Covers, Content, GraphicPacks, Shaders, Setup, rowCount };
   const SettingsPage open;
   size_t installedCount=0,folderCount=0;
   std::vector<SwitchStorage::SmbShare> shares;
@@ -5034,20 +5038,20 @@ static void libraryStorageScreen() {
   };
   refresh();
   const auto row=[&](int index){
-    static const char *labels[rowCount]={"Game folders","File manager","SMB network shares","Download covers","Installed content","Graphics packs","Shader packs"};
-    static const ui::Icon icons[rowCount]={ui::Icon::Folder,ui::Icon::File,ui::Icon::Network,ui::Icon::Download,ui::Icon::Disc,ui::Icon::Wrench,ui::Icon::Save};
+    static const char *labels[rowCount]={"Game folders","File manager","SMB network shares","Keys","Download covers","Installed content","Graphics packs","Shader packs","First steps"};
+    static const ui::Icon icons[rowCount]={ui::Icon::Folder,ui::Icon::File,ui::Icon::Network,ui::Icon::Key,ui::Icon::Download,ui::Icon::Disc,ui::Icon::Wrench,ui::Icon::Save,ui::Icon::Star};
     ui::Row item;
     item.label=tr(labels[index]); item.icon=icons[index]; item.kind=ui::Row::Opens;
     const auto counted=[](size_t count,const char *one,const char *many){ return std::to_string(count)+" "+uiText(count==1?one:many); };
-    if(index==0) item.value=counted(folderCount,"folder","folders");
-    else if(index==1) item.value=tr("SD / USB / SMB");
-    else if(index==2){
+    if(index==Folders) item.value=counted(folderCount,"folder","folders");
+    else if(index==Files) item.value=tr("SD / USB / SMB");
+    else if(index==Shares){
       const auto mounted=std::count_if(shares.begin(),shares.end(),[](const auto &share){ return SwitchStorage::IsSmbMounted(share.id); });
       item.value=std::to_string(mounted)+" / "+std::to_string(shares.size());
     }
-    else if(index==3) item.value="SteamGridDB";
-    else if(index==4) item.value=counted(installedCount,"component","components");
-    else item.value=tr("browse / download");
+    else if(index==Covers) item.value="SteamGridDB";
+    else if(index==Content) item.value=counted(installedCount,"component","components");
+    else if(index==GraphicPacks||index==Shaders) item.value=tr("browse / download");
     return item;
   };
   ui::List list;
@@ -5062,28 +5066,32 @@ static void libraryStorageScreen() {
       const RowInput input=rowInput(event,list,rowCount,sel,row);
       if(input.kind==RowInput::Back) return;
       if(input.kind==RowInput::Choose){
-        if(sel==0) gameSourcesScreen();
-        else if(sel==1) runFileManager();
-        else if(sel==2) networkSharesScreen();
-        else if(sel==3) downloadAllCovers();
-        else if(sel==4) installedContentScreen();
-        else if(sel==5) gfxPackScreen(0);
-        else shaderPacksScreen();
+        switch(sel){
+          case Folders: gameSourcesScreen(); break;
+          case Files: runFileManager(); break;
+          case Shares: networkSharesScreen(); break;
+          case Keys: keysScreen(); break;
+          case Covers: downloadAllCovers(); break;
+          case Content: installedContentScreen(); break;
+          case GraphicPacks: gfxPackScreen(0); break;
+          case Shaders: shaderPacksScreen(); break;
+          case Setup: setupScreen(); break;
+        }
         if(railLeaving()) return;
         refresh();
       } else if(input.kind==RowInput::Button&&input.value==BTN_X){
-        if(sel==3)
+        if(sel==Covers)
           showHelpCard("Library & storage","Download covers","Library artwork",
                        "Downloads missing covers and Classic backgrounds from SteamGridDB. Existing local artwork is kept.",
                        "","Launcher action");
-        else if(sel==6)
+        else if(sel==Shaders)
           showHelpCard("Library & storage","Shader packs","Shader cache download",
                        "Downloads and installs transferable shaders and Vulkan pipelines. Shaders are compiled for your renderer when the game first loads.",
                        "","Shader pack");
       }
     }
     g_page();
-    if(sel==3||sel==6) drawPageHints({{"A",sel==3?"Select":"Open"},{"X","Info"},{"B","Back"}});
+    if(sel==Covers||sel==Shaders) drawPageHints({{"A",sel==Covers?"Select":"Open"},{"X","Info"},{"B","Back"}});
     else drawPageHints({{"A","Open"},{"B","Back"}});
     drawFadeIn(); presentUi(); waitForNextUiFrame();
   }
@@ -6183,6 +6191,189 @@ static void shaderPacksScreen() {
     drawPageHints({{"A","Download"},{"X","Info"},{"Y","Refresh"},{"B","Back"}});
     drawFadeIn();presentUi();waitForNextUiFrame();
   }
+}
+
+static const std::string KEYS_FILE=std::string(DATA_DIR)+"/keys.txt";
+
+static bool readTextFile(const std::string &path,std::string &text){
+  FILE *file=fopen(path.c_str(),"rb");
+  if(!file) return false;
+  text.resize(256<<10);
+  text.resize(fread(text.data(),1,text.size(),file));
+  const bool ok=!ferror(file);
+  fclose(file);
+  return ok;
+}
+
+// The disc keys, and the console's files for online play. They are only ever copied from the user's own.
+static void keysScreen(){
+  enum Item { Discs, Import, Otp, Seeprom, rowCount };
+  struct ConsoleFile { const char *name,*label; off_t size; };
+  static constexpr ConsoleFile files[]={{"otp.bin","otp.bin (1024 bytes)",1024},{"seeprom.bin","seeprom.bin (512 bytes)",512}};
+  int keys=0;
+  const char *state[2]={};
+  const auto look=[&]{
+    keys=cemu_countDiscKeys(KEYS_FILE);
+    for(int index=0;index<2;index++) state[index]=credentialState(std::string(DATA_DIR)+"/"+files[index].name,files[index].size);
+  };
+  look();
+  int sel=Import;
+  const SettingsPage open;
+  const auto row=[&](int index){
+    ui::Row item;
+    switch(index){
+      case Discs:
+        item.label=tr("Disc keys (keys.txt)");
+        item.value=keys?std::to_string(keys):tr("Missing");
+        item.valueColor=keys?ui::GOOD:ui::WARNING;
+        break;
+      case Import: item.label=tr("Import keys from a file"); item.icon=ui::Icon::Folder; item.kind=ui::Row::Opens; break;
+      default:
+        item.label=tr(files[index-Otp].label);
+        item.icon=ui::Icon::Chip;
+        item.kind=ui::Row::Opens;
+        item.value=tr(state[index-Otp]);
+        item.valueColor=strcmp(state[index-Otp],"Ready")?ui::SOFT:ui::GOOD;
+        break;
+    }
+    return item;
+  };
+  ui::List list;
+  const PageScope page([&]{
+    const SDL_FRect panel=drawPageFrame(uiText("Keys"));
+    list.Layout({panel.x,panel.y,panel.w,panel.h-130},rowCount,{{Discs,""},{Import,""},{Otp,tr("Online play")}});
+    drawRows(list,sel,row);
+    const SDL_FRect &rows=list.PanelRect();
+    ui::Wrapped(rows.x+30,rows.y+rows.h+16,rows.w-60,
+      tr("Disc images (.wud, .wux) need their disc key. Installed games and .wua files do not. otp.bin and seeprom.bin are only for online play. All of them come from your own Wii U."),
+      18,4,ui::SOFT);
+  });
+  const auto importKeys=[&]{
+    const std::string path=runFileBrowser({},BrowserMode::SelectKeys);
+    if(path.empty()) return;
+    std::string text;
+    if(!readTextFile(path,text)){
+      modalMessageStatic("Keys",{"The selected file could not be read."});
+      return;
+    }
+    bool written=true;
+    const int added=cemu_addDiscKeys(text,KEYS_FILE,written);
+    if(!written) modalMessageStatic("Keys",{"The keys could not be saved.","The SD card may be full or write-protected."});
+    else if(added<0) modalMessageStatic("Keys",{"The selected file has no disc key."});
+    else if(!added) toastStatic("These keys are already there");
+    else {
+      toastStatic("Disc keys added");
+      g_rescanAfterSettings=true;   // (discs without a key have no title)
+    }
+  };
+  const auto importConsoleFile=[&](const ConsoleFile &file){
+    const std::string path=runFileBrowser({},BrowserMode::SelectKeys);
+    if(path.empty()) return;
+    struct stat info{};
+    if(stat(path.c_str(),&info)!=0||info.st_size!=file.size){
+      modalMessage("Keys",{uiText("The selected file has the wrong size."),"",uiText(file.label)});
+      return;
+    }
+    const std::string target=std::string(DATA_DIR)+"/"+file.name;
+    if(pathIdentity(path)==pathIdentity(target)) return;
+    FileCopy copy;
+    bool copied=false;
+    runBusyTask(uiText("Copying..."),file.name,[&]{ copied=copy.Run(path,target); });
+    if(copied) toastStatic("File imported");
+    else modalMessage("Keys",{uiText(copy.Error().c_str())});
+  };
+  for(;;){
+    if(!beginUiFrame()||railLeaving()) return;
+    SDL_Event event; navRepeat();
+    while(pollUiEvent(event)){
+      const RowInput input=rowInput(event,list,rowCount,sel,row);
+      if(input.kind==RowInput::Back) return;
+      if(input.kind!=RowInput::Choose) continue;
+      if(sel==Import) importKeys();
+      else if(sel>=Otp) importConsoleFile(files[sel-Otp]);
+      if(railLeaving()) return;
+      look();
+    }
+    g_page();
+    if(sel==Discs) drawPageHints({{"B","Back"}});
+    else drawPageHints({{"A","Select"},{"B","Back"}});
+    drawFadeIn(); presentUi(); waitForNextUiFrame();
+  }
+}
+
+static constexpr char SETUP_DONE_KEY[]="Wrapper/SetupDone";
+
+// What a new installation needs. It opens at every start until it was closed once, and stays in Library & storage.
+static void setupScreen(){
+  enum Step { Keys, Folders, GraphicPacks, Shaders, Library };
+  const int count=g_rail?Library:Library+1;
+  int keys=0;
+  size_t folders=0;
+  bool packs=false;
+  const auto look=[&]{
+    keys=cemu_countDiscKeys(KEYS_FILE);
+    folders=loadSavedGameSourceRecords().size();
+    packs=regularFileExists(std::string(GRAPHICPACKS_DIR)+"/downloadedGraphicPacks/version.txt");
+  };
+  look();
+  const auto step=[](ui::Icon icon,const char *label,const char *detail,const std::string &value={},SDL_Color color=ui::SOFT){
+    ui::Row item;
+    item.kind=ui::Row::Opens;
+    item.icon=icon;
+    item.label=tr(label);
+    item.detail=tr(detail);
+    item.value=value;
+    item.valueColor=color;
+    return item;
+  };
+  const auto row=[&](int index){
+    switch(index){
+      case Keys:
+        return step(ui::Icon::Key,"Keys","For disc images (.wud, .wux) and online play. They come from your own Wii U.",
+                    tr(keys?"Ready":"Optional"),keys?ui::GOOD:ui::SOFT);
+      case Folders:
+        return step(ui::Icon::Folder,"Game folders","Where your games are: SD card, USB drives, network.",
+                    folders?std::to_string(folders):tr("Needed"),folders?ui::GOOD:ui::WARNING);
+      case GraphicPacks:
+        return step(ui::Icon::Wrench,"Graphics packs","Higher resolutions, frame rates and fixes, made by the community.",
+                    tr(packs?"Installed":"Recommended"),packs?ui::GOOD:ui::BLUE);
+      case Shaders:
+        return step(ui::Icon::Download,"Shader packs","Ready-made shaders, for less stutter the first time you play a game.",tr("Optional"));
+      default:
+        return step(ui::Icon::Play,"Go to the library","This page stays in Settings > Library & storage.");
+    }
+  };
+  int sel=0;
+  const SettingsPage open;
+  ui::List list;
+  const PageScope page([&]{
+    list.Layout(drawPageFrame(uiText("First steps")),count,count>Library?std::vector<ui::List::Group>{{0,""},{Library,""}}:std::vector<ui::List::Group>{},
+                g_rail!=nullptr,false,74);
+    drawRows(list,sel,row);
+  });
+  beginScreenFx();
+  for(bool finished=false;!finished;){
+    if(!beginUiFrame()||railLeaving()) return;
+    SDL_Event event; navRepeat();
+    while(!finished&&pollUiEvent(event)){
+      const RowInput input=rowInput(event,list,count,sel,row);
+      if(input.kind==RowInput::Back||(input.kind==RowInput::Choose&&sel==Library)){ finished=true; continue; }
+      if(input.kind!=RowInput::Choose) continue;
+      switch(sel){
+        case Keys: keysScreen(); break;
+        case Folders: gameSourcesScreen(); break;
+        case GraphicPacks: gfxPackScreen(0); break;
+        case Shaders: shaderPacksScreen(); break;
+      }
+      if(railLeaving()) return;
+      look();
+    }
+    g_page();
+    drawPageHints({{"A",sel==Library?"Continue":"Open"},{"B",g_rail?"Back":"Continue"}});
+    drawFadeIn(); presentUi(); waitForNextUiFrame();
+  }
+  storeSet(g_global,SETUP_DONE_KEY,"true");
+  storeSave(g_global,LAUNCHER_INI);
 }
 
 // The description of the selected pack is in a panel below the rows.
@@ -7959,10 +8150,10 @@ int main(int argc, char **argv){
     startGameScan(localGameSources(gamePaths),true);
     sel=top=0;keepLibrarySelection=false;
   };
-  auto openLibrarySettings=[&](){
+  const auto openLibrarySettings=[&](const std::function<void()> &open){
     const std::vector<std::string> oldPaths=gamePaths;
     const std::string selected=visibleGame(sel)?visibleGame(sel)->key:std::string{};
-    g_active=&g_global; runSettingsRoot(nullptr);
+    g_active=&g_global; open();
     storeSave(g_global,LAUNCHER_INI);
     gamePaths=loadGameSources();
     if(gamePaths!=oldPaths||g_rescanAfterSettings){
@@ -7972,14 +8163,15 @@ int main(int argc, char **argv){
     } else sel=visibleIndexForKey(selected);
     beginScreenFx();
   };
+  const auto openSettings=[&]{ openLibrarySettings([]{ runSettingsRoot(nullptr); }); };
   auto activateLibraryEmpty=[&](){
-    if(g_libraryView==LibraryView::All) openLibrarySettings();
+    if(g_libraryView==LibraryView::All) openSettings();
     else changeLibraryTab(1);
     g_settingsFocused=false;
   };
   auto activateLibraryHeader=[&](int item){
     if(item<libraryTabCount()) changeLibraryTab(item);
-    else openLibrarySettings();
+    else openSettings();
     g_settingsFocused=false;
   };
   auto pageLibrary=[&](int direction){
@@ -7994,8 +8186,12 @@ int main(int argc, char **argv){
     drawLibrary(sel,sel/(layout.cols*layout.rows)*layout.rows);
   });
 
+  if(!firstRun&&!storeGet(g_global,SETUP_DONE_KEY,nullptr)) storeSet(g_global,SETUP_DONE_KEY,"true");
+  bool setup=!forwarderPending&&strcmp(storeGet(g_global,SETUP_DONE_KEY,"false"),"true");
+
 libraryLoop:
   while(running&&beginUiFrame()){
+    if(std::exchange(setup,false)){ openLibrarySettings(setupScreen); continue; }
     if(g_libraryScan){
       std::string selectedKey;
       if(keepLibrarySelection&&sel>=0&&sel<(int)g_visibleGames.size())
@@ -8187,11 +8383,11 @@ libraryLoop:
           changeLibraryTab((libraryTabIndex()+1)%libraryTabCount());
           break;
         case BTN_CONFIRM:
-          if(g_settingsFocused){ openLibrarySettings(); g_settingsFocused=false; }
+          if(g_settingsFocused){ openSettings(); g_settingsFocused=false; }
           else if(count) selectGame(*visibleGame(sel));
           else activateLibraryEmpty();
           break;
-        case SDL_CONTROLLER_BUTTON_START: openLibrarySettings(); g_settingsFocused=false; break;
+        case SDL_CONTROLLER_BUTTON_START: openSettings(); g_settingsFocused=false; break;
         case BTN_Y:
           if(!g_settingsFocused) if(Game *game=visibleGame(sel)){
             const std::string selectedKey=game->key;
@@ -8225,12 +8421,12 @@ libraryLoop:
         const char *extension=strrchr(game.file.c_str(),'.');
         return !game.titleId&&extension&&(!strcasecmp(extension,".wud")||!strcasecmp(extension,".wux")||!strcasecmp(extension,".iso"));
       };
-      if(std::any_of(g_games.begin(),g_games.end(),encrypted)&&!cemu_hasConfiguredDiscKey("sdmc:/switch/cemu/keys.txt"))
+      if(std::any_of(g_games.begin(),g_games.end(),encrypted)&&!cemu_countDiscKeys(KEYS_FILE))
         modalMessageStatic("Disc key required", {
           "Cemu/keys.txt does not contain a Wii U disc key.",
           "WUX games cannot be decrypted until a valid key is added.",
           "",
-          "Add the key to sdmc:/switch/cemu/keys.txt." });
+          "Add it in Settings > Library & storage > Keys." });
     }
     renderGrid(sel,top);
     waitForNextUiFrame(g_libraryScan!=nullptr||g_libraryStoragePending);
