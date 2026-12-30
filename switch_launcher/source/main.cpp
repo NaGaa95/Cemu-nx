@@ -739,12 +739,6 @@ static std::vector<CemuKV> buildEffectiveSettings(const std::string &gameKey) {
       const Opt &o = g_screens[s].opts[i];
       if (!o.key) continue;
       if (strcmp(o.key,"console_language")==0) continue;
-#ifdef __SWITCH2__
-      if (strcmp(o.key,CPU_BOOST_KEY)==0) {
-        out.push_back({o.key,!strcmp(storeGet(g_global,o.key,o.def),"true")?"true":"false"});
-        continue;
-      }
-#endif
       const char *v = nullptr;
       for (auto &e : perGame.kv)  if (e.k == o.key) { v = e.v.c_str(); break; }
       if (!v) for (auto &e : g_global.kv) if (e.k == o.key) { v = e.v.c_str(); break; }
@@ -4583,10 +4577,8 @@ static void runInputMappingScreen() {
 
 static int s_setSel[2][SCR_COUNT]{};
 static void runSettings(int scr, const char *ctx) {
-  Screen S=g_screens[scr];
+  const Screen S=g_screens[scr];
   const bool perGame=g_active!=&g_global;
-  // The CPU boost is the same for every game.
-  if(perGame&&isCpuBoostOption(S.opts[0])){ ++S.opts; --S.n; }
   const bool card=isCpuBoostOption(S.opts[0]);
   int &sel=s_setSel[perGame][scr];
   std::vector<int> visible;
