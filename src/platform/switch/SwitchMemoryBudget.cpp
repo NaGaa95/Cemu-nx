@@ -12,13 +12,14 @@ namespace
 	constexpr size_t kHeapAlignment = 2 * MiB;
 	constexpr size_t kBudgetAlignment = 32 * MiB;
 #if defined(__SWITCH2__)
-	// Switch 2: the 4 GiB guest window is one flat block (MemMapperSwitch.cpp); the flexible pool comes on top.
+	// Switch 2: the 4 GiB guest window is one flat block, and what the guest never uses of it is the flexible pool
+	// (MemMapperSwitch.cpp).
 	constexpr size_t kMandatoryGuestBacking = 0x100000000ull;
 #else
 	constexpr size_t kMandatoryGuestBacking = 0x563F0000ull;
-#endif
 	constexpr size_t kMinimumFlexiblePool = 224 * MiB;
 	constexpr size_t kMaximumFlexiblePool = 640 * MiB;
+#endif
 	constexpr size_t kMinimumNewlibHeap = 768 * MiB;
 	constexpr size_t kJumpTableChunkSize = 64 * MiB;
 
@@ -66,6 +67,11 @@ namespace
 
 size_t SwitchMemoryBudget_ComputeGuestPoolSize(size_t heapTotal)
 {
+#if defined(__SWITCH2__)
+	// How much memory there is depends on the game in whose place kaiHEN starts Cemu: 6 GB with one of the Switch.
+	constexpr size_t pool = kMandatoryGuestBacking + kHeapAlignment; // (to align the window)
+	return heapTotal >= pool + kMinimumNewlibHeap ? pool : 0;
+#else
 	if (heapTotal <= kMandatoryGuestBacking + kMinimumNewlibHeap)
 		return 0;
 
@@ -81,6 +87,7 @@ size_t SwitchMemoryBudget_ComputeGuestPoolSize(size_t heapTotal)
 	if (desiredPool < kMandatoryGuestBacking)
 		return 0;
 	return desiredPool;
+#endif
 }
 
 size_t SwitchMemoryBudget_GetMandatoryGuestBackingSize()

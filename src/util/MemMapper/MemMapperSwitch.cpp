@@ -22,11 +22,14 @@ extern size_t g_switchGuestPoolSize;
 
 // Switch 2: no CodeMemory, and svcMapMemory only targets the stack region, so the 4 GiB guest window is one flat block
 // of heap memory (the guest pool __libnx_initheap carves, else a heap allocation), which the GPU imports directly.
+// The guest never uses the part between MEM2 and the range it maps memory in: other allocations are made there.
 // Commits zero the range; releases leave it in place.
 namespace MemMapper
 {
 	static constexpr size_t kPageSize = 0x1000;
 	static constexpr size_t kWindowAlignment = 0x200000;
+	static constexpr uintptr_t kSpareBegin = SwitchGuestMemoryLayout::Mem2End;
+	static constexpr uintptr_t kSpareEnd = 0xA0000000;
 
 	size_t GetPageSize() { return kPageSize; }
 
@@ -239,6 +242,7 @@ namespace MemMapper
 		{
 			s_reserveBase = reinterpret_cast<uintptr_t>(block);
 			s_reserveSize = alignedSize;
+			s_freePoolBlocks.emplace(s_reserveBase + kSpareBegin, kSpareEnd - kSpareBegin);
 			std::snprintf(s_guestBackingNote, sizeof(s_guestBackingNote),
 				"flat 4096MB window at %p from the %s (MEM2 at %p; guest pool %lluMB at %p)",
 				block, heapSource ? "heap" : "guest pool", static_cast<u8*>(block) + SwitchGuestMemoryLayout::Mem2Begin,
@@ -259,6 +263,8 @@ namespace MemMapper
 		{
 			if (it->base != begin || it->size != alignedSize)
 				continue;
+			if (begin == s_reserveBase)
+				s_freePoolBlocks.erase(s_freePoolBlocks.lower_bound(begin), s_freePoolBlocks.lower_bound(begin + alignedSize));
 			backingRelease(baseAddr, it->size, it->heapSource);
 			if (begin == s_reserveBase)
 			{
