@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
     paths:
-      - shader_packs/**
+      - shader_packs_v2/**
       - dist/switch/package_shader_packs.py
       - .github/workflows/shader-packs.yml
 
@@ -31,7 +31,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if ! gh release view shader-packs --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            gh release create shader-packs --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Switch shader packs" --notes "Precompiled shader caches: Deko3D (Switch) and Drako3D (Switch 2)." --latest=false
+          if ! gh release view shader-packs-v2 --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release create shader-packs-v2 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Switch shader packs (1.3.7 and later)" --notes "Precompiled shader caches for Cemu-nx 1.3.7 and later: Deko3D (Switch) and Drako3D (Switch 2)." --latest=false
           fi
-          gh release upload shader-packs shader-release/*.zip shader-release/SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload shader-packs-v2 shader-release/*.zip shader-release/SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber

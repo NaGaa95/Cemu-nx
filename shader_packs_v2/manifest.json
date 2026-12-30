@@ -1,0 +1,2729 @@
+{
+  "version": 1,
+  "source": {
+    "repository": "https://github.com/chriztr/cemu_shader_and_pipeline_caches",
+    "release": "tag-2026-02-16-2210",
+    "sha256": "2009d775f5963b37b722d81f87aa1feff8c8ba748af5a59955bc41c9addcc171"
+  },
+  "default_settings": {
+    "accurate_shader_mul": true,
+    "graphics_pack_shader_overrides": false
+  },
+  "deko": {
+    "name": "UAM Deko Shaders Pack",
+    "cache_version": 2,
+    "uam_commit": "c0d76aa9107d67edcd35a1b717ace87ee7939c68",
+    "spirv_cross_commit": "ebe2aa0cd80f5eb5cd8a605da604cacf72205f3b",
+    "compiler_patches": {
+      "spirv-cross-shadow1d.patch": "9e49fb64f3dbca851b0a01454b2e1a90fb7a2b478205fec1e23d12b121a0152f",
+      "uam-32-vertex-attributes.patch": "8a6cfb4aa7b350018438c8b038db8a55d897bf07a34a1ef09348e490eb9a5e71",
+      "uam-barrier-reuse.patch": "43e1c94100e784ecee6ac616757b3d6bddb011666cf6e9929a976e45c175d20c",
+      "uam-block-end-barriers.patch": "c0ce0748620686ac16612dc69ba5667cb39023e96e31f24cf0ef5af94fe68689",
+      "uam-derivative-y-axis.patch": "1b030e72b6a848572bdd609900e5f90f3fcaa7a237316a26f9c70a6d411336cc",
+      "uam-long-loops.patch": "42375c5fd8970a692c6a6a3eaa9d515bd0d228a789193411ab52bd3d2c4af72d",
+      "uam-program-leaks.patch": "eb1aba6fb10ab9a7812399772f3af861494982a5cd5f8496bd10a1c4cbfa9a6e",
+      "uam-zero-wins-mul.patch": "873a0b4e43f5ef69ccc846ef529f3b6d793387c299a554a2bc3b7cc16b5cd777"
+    },
+    "indexed_cache": true
+  },
+  "drako": {
+    "name": "UAM2 Drako Shaders Pack",
+    "cache_version": 2,
+    "compiler": "uam2rt 1.0.0",
+    "mesa_version": "26.3.3",
+    "spirv_cross_commit": "ebe2aa0cd80f5eb5cd8a605da604cacf72205f3b",
+    "compiler_patches": {
+      "spirv-cross-shadow1d.patch": "9e49fb64f3dbca851b0a01454b2e1a90fb7a2b478205fec1e23d12b121a0152f"
+    },
+    "indexed_cache": true
+  },
+  "games": {
+    "0005000010100600": {
+      "name": "Tekken Tag Tournament 2 (鉄拳タッグ2)",
+      "region": "JPN",
+      "comment": "Played through some stages for now and let the game loop through some matches",
+      "author": "chriztr",
+      "shaderCount": 1074,
+      "pipelineCount": 1440,
+      "deko": {
+        "size": 2381920,
+        "sha256": "ba4f83aaa4f081ec1d8a8bcab15120ffd2fe719882f718d5fe2dddd38c5f8d43",
+        "files": [
+          {
+            "path": "deko/0005000010100600.zip",
+            "size": 2381920,
+            "sha256": "ba4f83aaa4f081ec1d8a8bcab15120ffd2fe719882f718d5fe2dddd38c5f8d43"
+          }
+        ],
+        "transferable_shaders": 1074,
+        "native_shaders": 1074,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 2564875,
+        "sha256": "93f62b877bc992240c25d21045c5f698d66cd74e330ab76929c93ec6da016352",
+        "files": [
+          {
+            "path": "drako/0005000010100600.zip",
+            "size": 2564875,
+            "sha256": "93f62b877bc992240c25d21045c5f698d66cd74e330ab76929c93ec6da016352"
+          }
+        ],
+        "transferable_shaders": 1074,
+        "native_shaders": 1074,
+        "excluded_shaders": 0
+      }
+    },
+    "0005000010101a00": {
+      "name": "LEGO® CITY UNDERCOVER",
+      "region": "USA",
+      "comment": "",
+      "author": "Niko",
+      "shaderCount": 1586,
+      "pipelineCount": 2335,
+      "deko": {
+        "size": 3380877,
+        "sha256": "0a2cfbf4231657e80b3fc0eaa5d07f9b8fb6af68d1243e89aeeebf5c5645b1eb",
+        "files": [
+          {
+            "path": "deko/0005000010101a00.zip",
+            "size": 3380877,
+            "sha256": "0a2cfbf4231657e80b3fc0eaa5d07f9b8fb6af68d1243e89aeeebf5c5645b1eb"
+          }
+        ],
+        "transferable_shaders": 1586,
+        "native_shaders": 1586,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 3622005,
+        "sha256": "4f36577253e044435c4d64c7d146b053aa504c55b42415c2b2d35013d30c0f16",
+        "files": [
+          {
+            "path": "drako/0005000010101a00.zip",
+            "size": 3622005,
+            "sha256": "4f36577253e044435c4d64c7d146b053aa504c55b42415c2b2d35013d30c0f16"
+          }
+        ],
+        "transferable_shaders": 1586,
+        "native_shaders": 1586,
+        "excluded_shaders": 0
+      }
+    },
+    "0005000010101d00": {
+      "name": "New Super Mario Bros U",
+      "region": "USA",
+      "comment": "Completed the whole game.",
+      "author": "Luka Doncic",
+      "shaderCount": 1100,
+      "pipelineCount": 2000,
+      "deko": {
+        "size": 3463518,
+        "sha256": "9689bd5ec2ab594d581f995448f82e27720271fd2c53b64a56903557982eab94",
+        "files": [
+          {
+            "path": "deko/0005000010101d00.zip",
+            "size": 3463518,
+            "sha256": "9689bd5ec2ab594d581f995448f82e27720271fd2c53b64a56903557982eab94"
+          }
+        ],
+        "transferable_shaders": 1163,
+        "native_shaders": 1163,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 3279717,
+        "sha256": "976b7e5b023fc998a76360e97a803ac415d62c6a17ab9794f11524f34e5e147c",
+        "files": [
+          {
+            "path": "drako/0005000010101d00.zip",
+            "size": 3279717,
+            "sha256": "976b7e5b023fc998a76360e97a803ac415d62c6a17ab9794f11524f34e5e147c"
+          }
+        ],
+        "transferable_shaders": 1163,
+        "native_shaders": 1163,
+        "excluded_shaders": 0
+      }
+    },
+    "0005000010101e00": {
+      "name": "New Super Mario Bros U",
+      "region": "EUR",
+      "comment": "Scrolled through the map and some",
+      "author": "chriztr",
+      "shaderCount": 601,
+      "pipelineCount": 939,
+      "deko": {
+        "size": 1562194,
+        "sha256": "b1049e468e6e5aa42ddde0813962854deb70faff8b12405a3b1210caaf323377",
+        "files": [
+          {
+            "path": "deko/0005000010101e00.zip",
+            "size": 1562194,
+            "sha256": "b1049e468e6e5aa42ddde0813962854deb70faff8b12405a3b1210caaf323377"
+          }
+        ],
+        "transferable_shaders": 601,
+        "native_shaders": 601,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 1536532,
+        "sha256": "dd95296de15f91162c1b5595ebf807484a514507bb4414f86812143aed632734",
+        "files": [
+          {
+            "path": "drako/0005000010101e00.zip",
+            "size": 1536532,
+            "sha256": "dd95296de15f91162c1b5595ebf807484a514507bb4414f86812143aed632734"
+          }
+        ],
+        "transferable_shaders": 601,
+        "native_shaders": 601,
+        "excluded_shaders": 0
+      }
+    },
+    "0005000010102000": {
+      "name": "Nintendo Land",
+      "region": "USA",
+      "comment": "",
+      "author": "Niko",
+      "shaderCount": 1092,
+      "pipelineCount": 2120,
+      "deko": {
+        "size": 2047855,
+        "sha256": "337ad25d3d334303c5634816d13b09293e5fa20f84bd4d9cd83bb45d8ce2ee30",
+        "files": [
+          {
+            "path": "deko/0005000010102000.zip",
+            "size": 2047855,
+            "sha256": "337ad25d3d334303c5634816d13b09293e5fa20f84bd4d9cd83bb45d8ce2ee30"
+          }
+        ],
+        "transferable_shaders": 1092,
+        "native_shaders": 1092,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 2348686,
+        "sha256": "ede3be8dc2b9a8e28c1a5c196cc59bd5b051d1f79d23eb46472e3a29a2c320f0",
+        "files": [
+          {
+            "path": "drako/0005000010102000.zip",
+            "size": 2348686,
+            "sha256": "ede3be8dc2b9a8e28c1a5c196cc59bd5b051d1f79d23eb46472e3a29a2c320f0"
+          }
+        ],
+        "transferable_shaders": 1092,
+        "native_shaders": 1092,
+        "excluded_shaders": 0
+      }
+    },
+    "0005000010106100": {
+      "name": "Super Mario 3D World (スーパーマリオ ３Ｄワールド)",
+      "region": "JPN",
+      "comment": "Played all levels except bonus stages",
+      "author": "chriztr",
+      "shaderCount": 3760,
+      "pipelineCount": 5106,
+      "deko": {
+        "size": 11694493,
+        "sha256": "5d6d9267be6c400bb51760d6cf783c159907db6363bce91e3da2aea8a8d74c3d",
+        "files": [
+          {
+            "path": "deko/0005000010106100.zip",
+            "size": 11694493,
+            "sha256": "5d6d9267be6c400bb51760d6cf783c159907db6363bce91e3da2aea8a8d74c3d"
+          }
+        ],
+        "transferable_shaders": 3760,
+        "native_shaders": 3760,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 12785865,
+        "sha256": "927a6757ef6af6cdd8ff5d11f16db99a929d89e131f69ab573bab752b1ee2100",
+        "files": [
+          {
+            "path": "drako/0005000010106100.zip",
+            "size": 12785865,
+            "sha256": "927a6757ef6af6cdd8ff5d11f16db99a929d89e131f69ab573bab752b1ee2100"
+          }
+        ],
+        "transferable_shaders": 3760,
+        "native_shaders": 3760,
+        "excluded_shaders": 0
+      }
+    },
+    "000500001010ab00": {
+      "name": "Batman Arkham City: Armored Edition",
+      "region": "USA",
+      "comment": "",
+      "author": "Niko",
+      "shaderCount": 1211,
+      "pipelineCount": 1922,
+      "deko": {
+        "size": 2142468,
+        "sha256": "328be613fe136fdb9c30d58c8c807858f71ca4d7a0f559bb89e7bc24635754e7",
+        "files": [
+          {
+            "path": "deko/000500001010ab00.zip",
+            "size": 2142468,
+            "sha256": "328be613fe136fdb9c30d58c8c807858f71ca4d7a0f559bb89e7bc24635754e7"
+          }
+        ],
+        "transferable_shaders": 1211,
+        "native_shaders": 1211,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 2186467,
+        "sha256": "3f2b3c2993763c3f3876fd913306c1a8ece8ad29a45e0ad8ba423d73287b01a5",
+        "files": [
+          {
+            "path": "drako/000500001010ab00.zip",
+            "size": 2186467,
+            "sha256": "3f2b3c2993763c3f3876fd913306c1a8ece8ad29a45e0ad8ba423d73287b01a5"
+          }
+        ],
+        "transferable_shaders": 1211,
+        "native_shaders": 1211,
+        "excluded_shaders": 0
+      }
+    },
+    "000500001010ad00": {
+      "name": "Darksiders II",
+      "region": "USA",
+      "comment": "",
+      "author": "Niko",
+      "shaderCount": 418,
+      "pipelineCount": 431,
+      "deko": {
+        "size": 571568,
+        "sha256": "42d3cdacb24378f18a1e29fe7eef7693ab94ba415ba18c02f0ed61d8289ba80e",
+        "files": [
+          {
+            "path": "deko/000500001010ad00.zip",
+            "size": 571568,
+            "sha256": "42d3cdacb24378f18a1e29fe7eef7693ab94ba415ba18c02f0ed61d8289ba80e"
+          }
+        ],
+        "transferable_shaders": 418,
+        "native_shaders": 418,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 619419,
+        "sha256": "fab818dd2715b921feeafa90b029622d975c0b75acbd04215612c8c86251d9bf",
+        "files": [
+          {
+            "path": "drako/000500001010ad00.zip",
+            "size": 619419,
+            "sha256": "fab818dd2715b921feeafa90b029622d975c0b75acbd04215612c8c86251d9bf"
+          }
+        ],
+        "transferable_shaders": 418,
+        "native_shaders": 418,
+        "excluded_shaders": 0
+      }
+    },
+    "000500001010cf00": {
+      "name": "Call of Duty: Black Ops II",
+      "region": "USA",
+      "comment": "",
+      "author": "Niko",
+      "shaderCount": 3402,
+      "pipelineCount": 4158,
+      "deko": {
+        "size": 13723902,
+        "sha256": "4c4496c3072760789a138032d1905037c11437861c6d1bcb2cd9d15745436322",
+        "files": [
+          {
+            "path": "deko/000500001010cf00.zip",
+            "size": 13723902,
+            "sha256": "4c4496c3072760789a138032d1905037c11437861c6d1bcb2cd9d15745436322"
+          }
+        ],
+        "transferable_shaders": 3402,
+        "native_shaders": 3402,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 13976986,
+        "sha256": "54f943900fe541d6ffc8de12eb04978e94793af18bc9e2ca346a0b9f33d65a63",
+        "files": [
+          {
+            "path": "drako/000500001010cf00.zip",
+            "size": 13976986,
+            "sha256": "54f943900fe541d6ffc8de12eb04978e94793af18bc9e2ca346a0b9f33d65a63"
+          }
+        ],
+        "transferable_shaders": 3402,
+        "native_shaders": 3402,
+        "excluded_shaders": 0
+      }
+    },
+    "000500001010eb00": {
+      "name": "Mario Kart 8",
+      "region": "JPN",
+      "comment": "Played all cups including DLC + looping title screen",
+      "author": "chriztr",
+      "shaderCount": 11127,
+      "pipelineCount": 10750,
+      "deko": {
+        "size": 19022837,
+        "sha256": "cb9c64daf0482cbea3c75260fd3fcc2af3e739d13f0ffe2eb42ea42bf38a921f",
+        "files": [
+          {
+            "path": "deko/000500001010eb00.zip",
+            "size": 19022837,
+            "sha256": "cb9c64daf0482cbea3c75260fd3fcc2af3e739d13f0ffe2eb42ea42bf38a921f"
+          }
+        ],
+        "transferable_shaders": 11127,
+        "native_shaders": 11127,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 21673013,
+        "sha256": "da2b81ec7cddc35fe995be59a5a9c7df4a74b9333a91f3503568df75d524dadf",
+        "files": [
+          {
+            "path": "drako/000500001010eb00.zip",
+            "size": 21673013,
+            "sha256": "da2b81ec7cddc35fe995be59a5a9c7df4a74b9333a91f3503568df75d524dadf"
+          }
+        ],
+        "transferable_shaders": 11127,
+        "native_shaders": 11127,
+        "excluded_shaders": 0
+      }
+    },
+    "000500001010ec00": {
+      "name": "Mario Kart 8",
+      "region": "USA",
+      "comment": "Complete game",
+      "author": [
+        "chriztr",
+        "BiZkViT",
+        "Niko"
+      ],
+      "shaderCount": 11884,
+      "pipelineCount": 15814,
+      "deko": {
+        "size": 20309417,
+        "sha256": "4c4ce33850bfa483f9da676498d4633040fcd9c622ded15ed3ef5270e02ddda7",
+        "files": [
+          {
+            "path": "deko/000500001010ec00.zip",
+            "size": 20309417,
+            "sha256": "4c4ce33850bfa483f9da676498d4633040fcd9c622ded15ed3ef5270e02ddda7"
+          }
+        ],
+        "transferable_shaders": 11884,
+        "native_shaders": 11884,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 23284897,
+        "sha256": "b57ec65517b54d9845ae8b6e20c674beab075f4a28d89b5b52e69f9b37570499",
+        "files": [
+          {
+            "path": "drako/000500001010ec00.zip",
+            "size": 23284897,
+            "sha256": "b57ec65517b54d9845ae8b6e20c674beab075f4a28d89b5b52e69f9b37570499"
+          }
+        ],
+        "transferable_shaders": 11884,
+        "native_shaders": 11884,
+        "excluded_shaders": 0
+      }
+    },
+    "000500001010ed00": {
+      "name": "Mario Kart 8",
+      "region": "EUR",
+      "comment": "Played through every map including DLC and a few trails",
+      "author": [
+        "RMED24",
+        "chriztr"
+      ],
+      "shaderCount": 11391,
+      "pipelineCount": 10953,
+      "deko": {
+        "size": 19362955,
+        "sha256": "b0d11f908bfa38a2789b91e1ef4df88af2241eac97150edf2edfdc45416a2de6",
+        "files": [
+          {
+            "path": "deko/000500001010ed00.zip",
+            "size": 19362955,
+            "sha256": "b0d11f908bfa38a2789b91e1ef4df88af2241eac97150edf2edfdc45416a2de6"
+          }
+        ],
+        "transferable_shaders": 11391,
+        "native_shaders": 11391,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 22273371,
+        "sha256": "7848969573ab305d397e9f2153a3898727726a0960678adde6380679aa1025ed",
+        "files": [
+          {
+            "path": "drako/000500001010ed00.zip",
+            "size": 22273371,
+            "sha256": "7848969573ab305d397e9f2153a3898727726a0960678adde6380679aa1025ed"
+          }
+        ],
+        "transferable_shaders": 11391,
+        "native_shaders": 11391,
+        "excluded_shaders": 0
+      }
+    },
+    "000500001010f800": {
+      "name": "Tekken Tag Tournament 2",
+      "region": "EUR",
+      "comment": "Let the game loop through some matches.",
+      "author": "chriztr",
+      "shaderCount": 910,
+      "pipelineCount": 1246,
+      "deko": {
+        "size": 1952329,
+        "sha256": "8e77ccf602c795acf3f94b4a778642b9d538c92bfbf7b6fc668813da452bd8e0",
+        "files": [
+          {
+            "path": "deko/000500001010f800.zip",
+            "size": 1952329,
+            "sha256": "8e77ccf602c795acf3f94b4a778642b9d538c92bfbf7b6fc668813da452bd8e0"
+          }
+        ],
+        "transferable_shaders": 910,
+        "native_shaders": 910,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 2103785,
+        "sha256": "c90dc482085886a4e76504ebb1ace935a23fed9970b5b7fe847010bb34832184",
+        "files": [
+          {
+            "path": "drako/000500001010f800.zip",
+            "size": 2103785,
+            "sha256": "c90dc482085886a4e76504ebb1ace935a23fed9970b5b7fe847010bb34832184"
+          }
+        ],
+        "transferable_shaders": 910,
+        "native_shaders": 910,
+        "excluded_shaders": 0
+      }
+    },
+    "0005000010110000": {
+      "name": "Tekken Tag Tournament 2",
+      "region": "USA",
+      "comment": "Let the game loop through some matches.",
+      "author": "chriztr",
+      "shaderCount": 1029,
+      "pipelineCount": 1367,
+      "deko": {
+        "size": 2216957,
+        "sha256": "2b4691973e793459dc06674c1d7d8141ca3a18a9fceb110dd5d2eb8a6e22e5b8",
+        "files": [
+          {
+            "path": "deko/0005000010110000.zip",
+            "size": 2216957,
+            "sha256": "2b4691973e793459dc06674c1d7d8141ca3a18a9fceb110dd5d2eb8a6e22e5b8"
+          }
+        ],
+        "transferable_shaders": 1029,
+        "native_shaders": 1029,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 2390862,
+        "sha256": "ab6c3e56034d1324040b4c5b4c96daf30701edb3afae8cd5d0346351931d512b",
+        "files": [
+          {
+            "path": "drako/0005000010110000.zip",
+            "size": 2390862,
+            "sha256": "ab6c3e56034d1324040b4c5b4c96daf30701edb3afae8cd5d0346351931d512b"
+          }
+        ],
+        "transferable_shaders": 1029,
+        "native_shaders": 1029,
+        "excluded_shaders": 0
+      }
+    },
+    "0005000010110a00": {
+      "name": "Ninja Gaiden 3: Razor's Edge",
+      "region": "USA",
+      "comment": "",
+      "author": "Niko",
+      "shaderCount": 237,
+      "pipelineCount": 274,
+      "deko": {
+        "size": 895643,
+        "sha256": "7de5c390fc3d5ac255f2b0ef000d0b9d51d712cc8515ff11ea35b921242b9f99",
+        "files": [
+          {
+            "path": "deko/0005000010110a00.zip",
+            "size": 895643,
+            "sha256": "7de5c390fc3d5ac255f2b0ef000d0b9d51d712cc8515ff11ea35b921242b9f99"
+          }
+        ],
+        "transferable_shaders": 237,
+        "native_shaders": 237,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 868894,
+        "sha256": "1aa82fb06d962cbb01012f9aee51d4d18e9af126a25d66297b44b4e6e5b74354",
+        "files": [
+          {
+            "path": "drako/0005000010110a00.zip",
+            "size": 868894,
+            "sha256": "1aa82fb06d962cbb01012f9aee51d4d18e9af126a25d66297b44b4e6e5b74354"
+          }
+        ],
+        "transferable_shaders": 237,
+        "native_shaders": 237,
+        "excluded_shaders": 0
+      }
+    },
+    "0005000010110e00": {
+      "name": "Super Smash Bros. U (大乱闘スマッシュブラザーズ for Wii U)",
+      "region": "JPN",
+      "comment": "I let the CPU play against each other on all maps",
+      "author": "chriztr",
+      "shaderCount": 3252,
+      "pipelineCount": 6280,
+      "deko": {
+        "size": 10877031,
+        "sha256": "13b43b9d01882ffca5fcc6d9fa745da437f87e22a3d12c35d2694b0aead94376",
+        "files": [
+          {
+            "path": "deko/0005000010110e00.zip",
+            "size": 10877031,
+            "sha256": "13b43b9d01882ffca5fcc6d9fa745da437f87e22a3d12c35d2694b0aead94376"
+          }
+        ],
+        "transferable_shaders": 3252,
+        "native_shaders": 3252,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 11276732,
+        "sha256": "4fe444ad311d75a8e7520c6a0ef44fdf9f8691a8e3bc14f729cd337f24a0e6f3",
+        "files": [
+          {
+            "path": "drako/0005000010110e00.zip",
+            "size": 11276732,
+            "sha256": "4fe444ad311d75a8e7520c6a0ef44fdf9f8691a8e3bc14f729cd337f24a0e6f3"
+          }
+        ],
+        "transferable_shaders": 3252,
+        "native_shaders": 3252,
+        "excluded_shaders": 0
+      }
+    },
+    "000500001011c300": {
+      "name": "The Amazing Spider-Man",
+      "region": "USA",
+      "comment": "",
+      "author": "Niko",
+      "shaderCount": 728,
+      "pipelineCount": 743,
+      "deko": {
+        "size": 883715,
+        "sha256": "66e0bc06ffbe66920555ee1ab8f50b7cfeec0168f4bf5cb7ea8f9007bc45b39e",
+        "files": [
+          {
+            "path": "deko/000500001011c300.zip",
+            "size": 883715,
+            "sha256": "66e0bc06ffbe66920555ee1ab8f50b7cfeec0168f4bf5cb7ea8f9007bc45b39e"
+          }
+        ],
+        "transferable_shaders": 728,
+        "native_shaders": 728,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 955119,
+        "sha256": "daa63e601c0a4c06d7cd7aae925c806329167e2a12c62c178ab2a5b51c11a2ff",
+        "files": [
+          {
+            "path": "drako/000500001011c300.zip",
+            "size": 955119,
+            "sha256": "daa63e601c0a4c06d7cd7aae925c806329167e2a12c62c178ab2a5b51c11a2ff"
+          }
+        ],
+        "transferable_shaders": 728,
+        "native_shaders": 728,
+        "excluded_shaders": 0
+      }
+    },
+    "000500001012ba00": {
+      "name": "Deus EX: Human Rev. Director's Cut",
+      "region": "USA",
+      "comment": "",
+      "author": "Niko",
+      "shaderCount": 718,
+      "pipelineCount": 1073,
+      "deko": {
+        "size": 3955144,
+        "sha256": "0a35d3114e6884f8e199f86757ca4edf37cfff2be75bb1780a7fd5022fe18076",
+        "files": [
+          {
+            "path": "deko/000500001012ba00.zip",
+            "size": 3955144,
+            "sha256": "0a35d3114e6884f8e199f86757ca4edf37cfff2be75bb1780a7fd5022fe18076"
+          }
+        ],
+        "transferable_shaders": 718,
+        "native_shaders": 718,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 3745523,
+        "sha256": "ad47607166ebe73f76d193243b5ec50c9fae3e7a335e13e24ec3e7317e1e0b1b",
+        "files": [
+          {
+            "path": "drako/000500001012ba00.zip",
+            "size": 3745523,
+            "sha256": "ad47607166ebe73f76d193243b5ec50c9fae3e7a335e13e24ec3e7317e1e0b1b"
+          }
+        ],
+        "transferable_shaders": 718,
+        "native_shaders": 718,
+        "excluded_shaders": 0
+      }
+    },
+    "000500001012be00": {
+      "name": "Pikmin 3",
+      "region": "EUR",
+      "comment": "Started a new game, three days of exploring ingame.",
+      "author": "chriztr",
+      "shaderCount": 1153,
+      "pipelineCount": 1647,
+      "deko": {
+        "size": 2560816,
+        "sha256": "98031373bca150bed4b4e28167ca741192dcc8179c3815647bbf1209ad433278",
+        "files": [
+          {
+            "path": "deko/000500001012be00.zip",
+            "size": 2560816,
+            "sha256": "98031373bca150bed4b4e28167ca741192dcc8179c3815647bbf1209ad433278"
+          }
+        ],
+        "transferable_shaders": 1153,
+        "native_shaders": 1153,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 2792183,
+        "sha256": "a22698f1328c440283a240efbe29de3731ff752a096f62226650c94053726d4d",
+        "files": [
+          {
+            "path": "drako/000500001012be00.zip",
+            "size": 2792183,
+            "sha256": "a22698f1328c440283a240efbe29de3731ff752a096f62226650c94053726d4d"
+          }
+        ],
+        "transferable_shaders": 1153,
+        "native_shaders": 1153,
+        "excluded_shaders": 0
+      }
+    },
+    "000500001012f000": {
+      "name": "FAST Racing NEO",
+      "region": "USA",
+      "comment": "Played all cups",
+      "author": "Haruki1707",
+      "shaderCount": 1765,
+      "pipelineCount": 1989,
+      "deko": {
+        "size": 2333129,
+        "sha256": "5b439bf33bd4420d1c80ef68d13a7f02f1de954600f7c9acff4c6ba3291b0f4c",
+        "files": [
+          {
+            "path": "deko/000500001012f000.zip",
+            "size": 2333129,
+            "sha256": "5b439bf33bd4420d1c80ef68d13a7f02f1de954600f7c9acff4c6ba3291b0f4c"
+          }
+        ],
+        "transferable_shaders": 1765,
+        "native_shaders": 1765,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 2307970,
+        "sha256": "74cee61ec63595c8420c483c9a5dc05b2f52c2143a7aa0f6e6c8c05dda4b6d74",
+        "files": [
+          {
+            "path": "drako/000500001012f000.zip",
+            "size": 2307970,
+            "sha256": "74cee61ec63595c8420c483c9a5dc05b2f52c2143a7aa0f6e6c8c05dda4b6d74"
+          }
+        ],
+        "transferable_shaders": 1765,
+        "native_shaders": 1765,
+        "excluded_shaders": 0
+      }
+    },
+    "0005000010131f00": {
+      "name": "Yoshi's Woolly World (ヨッシーウールワールド)",
+      "region": "JPN",
+      "comment": "Made my way to World 2-3",
+      "author": "chriztr",
+      "shaderCount": 1857,
+      "pipelineCount": 2274,
+      "deko": {
+        "size": 12396480,
+        "sha256": "64f335b90161529093f035b6a1732e0b7cc22a23c38936d92cfe5ced63749904",
+        "files": [
+          {
+            "path": "deko/0005000010131f00.zip",
+            "size": 12396480,
+            "sha256": "64f335b90161529093f035b6a1732e0b7cc22a23c38936d92cfe5ced63749904"
+          }
+        ],
+        "transferable_shaders": 1857,
+        "native_shaders": 1857,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 11600152,
+        "sha256": "8a33c7b76e156ee6323d7903c18b0d15b3a4e87e3287673ed2476b37e2db51a7",
+        "files": [
+          {
+            "path": "drako/0005000010131f00.zip",
+            "size": 11600152,
+            "sha256": "8a33c7b76e156ee6323d7903c18b0d15b3a4e87e3287673ed2476b37e2db51a7"
+          }
+        ],
+        "transferable_shaders": 1857,
+        "native_shaders": 1857,
+        "excluded_shaders": 0
+      }
+    },
+    "0005000010132b00": {
+      "name": "LEGO® MARVEL Super Heroes",
+      "region": "USA",
+      "comment": "",
+      "author": "Niko",
+      "shaderCount": 1017,
+      "pipelineCount": 1104,
+      "deko": {
+        "size": 2290297,
+        "sha256": "cfb570bbf6dbf727ecb60aeef1a0c2ff30d24c4abf01029ed8a6c31499b9827c",
+        "files": [
+          {
+            "path": "deko/0005000010132b00.zip",
+            "size": 2290297,
+            "sha256": "cfb570bbf6dbf727ecb60aeef1a0c2ff30d24c4abf01029ed8a6c31499b9827c"
+          }
+        ],
+        "transferable_shaders": 1017,
+        "native_shaders": 1017,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 2363930,
+        "sha256": "838f84708e8be2a2061fd3c083ebfc0a0709b461170cfb3792ec31daa6b65940",
+        "files": [
+          {
+            "path": "drako/0005000010132b00.zip",
+            "size": 2363930,
+            "sha256": "838f84708e8be2a2061fd3c083ebfc0a0709b461170cfb3792ec31daa6b65940"
+          }
+        ],
+        "transferable_shaders": 1017,
+        "native_shaders": 1017,
+        "excluded_shaders": 0
+      }
+    },
+    "0005000010135e00": {
+      "name": "LEGO® Batman™ 2",
+      "region": "USA",
+      "comment": "",
+      "author": "Niko",
+      "shaderCount": 741,
+      "pipelineCount": 1001,
+      "deko": {
+        "size": 1439849,
+        "sha256": "9f5d59bbb7d8e16437ea2ddfbb23a2be8c538875e96810450143cb9a4912fa7c",
+        "files": [
+          {
+            "path": "deko/0005000010135e00.zip",
+            "size": 1439849,
+            "sha256": "9f5d59bbb7d8e16437ea2ddfbb23a2be8c538875e96810450143cb9a4912fa7c"
+          }
+        ],
+        "transferable_shaders": 741,
+        "native_shaders": 741,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 1509833,
+        "sha256": "0ff266f8036a4ee08ae3e0fb40893480c965dd313005ed4f20b54b49e7a319cb",
+        "files": [
+          {
+            "path": "drako/0005000010135e00.zip",
+            "size": 1509833,
+            "sha256": "0ff266f8036a4ee08ae3e0fb40893480c965dd313005ed4f20b54b49e7a319cb"
+          }
+        ],
+        "transferable_shaders": 741,
+        "native_shaders": 741,
+        "excluded_shaders": 0
+      }
+    },
+    "0005000010137f00": {
+      "name": "Donkey Kong Country Tropical Freeze",
+      "region": "USA",
+      "comment": "Played my way to the forth island",
+      "author": [
+        "chriztr",
+        "Niko"
+      ],
+      "shaderCount": 1226,
+      "pipelineCount": 1162,
+      "deko": {
+        "size": 2960185,
+        "sha256": "3d325a5965f56333a85e561a185bd5cfc57544872ed6d4a1a7366df1969f2b25",
+        "files": [
+          {
+            "path": "deko/0005000010137f00.zip",
+            "size": 2960185,
+            "sha256": "3d325a5965f56333a85e561a185bd5cfc57544872ed6d4a1a7366df1969f2b25"
+          }
+        ],
+        "transferable_shaders": 1224,
+        "native_shaders": 1224,
+        "excluded_shaders": 2
+      },
+      "drako": {
+        "size": 3036244,
+        "sha256": "03622e2a9ee843d2778ec35d3e0ec0ee089788c1592cf8190277fa49f7aabd20",
+        "files": [
+          {
+            "path": "drako/0005000010137f00.zip",
+            "size": 3036244,
+            "sha256": "03622e2a9ee843d2778ec35d3e0ec0ee089788c1592cf8190277fa49f7aabd20"
+          }
+        ],
+        "transferable_shaders": 1224,
+        "native_shaders": 1224,
+        "excluded_shaders": 2
+      }
+    },
+    "0005000010138300": {
+      "name": "Donkey Kong Country Tropical Freeze",
+      "region": "EUR",
+      "comment": "Played a bit in the four first islands, entered all levels after island four",
+      "author": "chriztr",
+      "shaderCount": 1667,
+      "pipelineCount": 1247,
+      "deko": {
+        "size": 4116248,
+        "sha256": "ede9f293e8d37740fa81357cf536a4a7465482120d5400b9f53242b7d64fee1c",
+        "files": [
+          {
+            "path": "deko/0005000010138300.zip",
+            "size": 4116248,
+            "sha256": "ede9f293e8d37740fa81357cf536a4a7465482120d5400b9f53242b7d64fee1c"
+          }
+        ],
+        "transferable_shaders": 1665,
+        "native_shaders": 1665,
+        "excluded_shaders": 2
+      },
+      "drako": {
+        "size": 4216725,
+        "sha256": "4e3b93231ed7f22326c7dd044962187219b5d9cd84d2bca5e80e29dc626f2d2e",
+        "files": [
+          {
+            "path": "drako/0005000010138300.zip",
+            "size": 4216725,
+            "sha256": "4e3b93231ed7f22326c7dd044962187219b5d9cd84d2bca5e80e29dc626f2d2e"
+          }
+        ],
+        "transferable_shaders": 1665,
+        "native_shaders": 1665,
+        "excluded_shaders": 2
+      }
+    },
+    "0005000010138b00": {
+      "name": "Assassin's Creed® IV Black Flag",
+      "region": "USA",
+      "comment": "",
+      "author": "Niko",
+      "shaderCount": 422,
+      "pipelineCount": 786,
+      "deko": {
+        "size": 816194,
+        "sha256": "b295e1e496df645b8e3a2656ef3decde715994b48f2cc6b7d6407f9796968a3b",
+        "files": [
+          {
+            "path": "deko/0005000010138b00.zip",
+            "size": 816194,
+            "sha256": "b295e1e496df645b8e3a2656ef3decde715994b48f2cc6b7d6407f9796968a3b"
+          }
+        ],
+        "transferable_shaders": 422,
+        "native_shaders": 422,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 853386,
+        "sha256": "58a87d2074e3145fdab7b2d82caa574e55e3e9167c37d0bdbbd8cfbab2b99aec",
+        "files": [
+          {
+            "path": "drako/0005000010138b00.zip",
+            "size": 853386,
+            "sha256": "58a87d2074e3145fdab7b2d82caa574e55e3e9167c37d0bdbbd8cfbab2b99aec"
+          }
+        ],
+        "transferable_shaders": 422,
+        "native_shaders": 422,
+        "excluded_shaders": 0
+      }
+    },
+    "0005000010143400": {
+      "name": "Zelda Wind Waker HD (ゼルダの伝説 風のタクト)",
+      "region": "JPN",
+      "comment": "I have a mirror shield now!",
+      "author": "chriztr",
+      "shaderCount": 8446,
+      "pipelineCount": 8033,
+      "deko": {
+        "size": 5314123,
+        "sha256": "f8393ffcfb90e2d95050c8a57a91802d72dd8814e17096fde9b9accf45caba95",
+        "files": [
+          {
+            "path": "deko/0005000010143400.zip",
+            "size": 5314123,
+            "sha256": "f8393ffcfb90e2d95050c8a57a91802d72dd8814e17096fde9b9accf45caba95"
+          }
+        ],
+        "transferable_shaders": 8446,
+        "native_shaders": 8446,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 5713882,
+        "sha256": "c39bb0d53caa394427de2df2fc459365cdb411ff5edb9fab25953e8fabd3795f",
+        "files": [
+          {
+            "path": "drako/0005000010143400.zip",
+            "size": 5713882,
+            "sha256": "c39bb0d53caa394427de2df2fc459365cdb411ff5edb9fab25953e8fabd3795f"
+          }
+        ],
+        "transferable_shaders": 8446,
+        "native_shaders": 8446,
+        "excluded_shaders": 0
+      }
+    },
+    "0005000010143500": {
+      "name": "Zelda Wind Waker HD",
+      "region": "USA",
+      "comment": "From a completionist almost 100% full run (only a few ocean treasures were missing that were just rupees)",
+      "author": [
+        "chriztr",
+        "darkcube"
+      ],
+      "shaderCount": 14106,
+      "pipelineCount": 23872,
+      "deko": {
+        "size": 8309914,
+        "sha256": "1e99935d86a4913123280c5d198bb35cd7d33d1b4da2c1149e3b9ce928491da9",
+        "files": [
+          {
+            "path": "deko/0005000010143500.zip",
+            "size": 8309914,
+            "sha256": "1e99935d86a4913123280c5d198bb35cd7d33d1b4da2c1149e3b9ce928491da9"
+          }
+        ],
+        "transferable_shaders": 14106,
+        "native_shaders": 14106,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 8930376,
+        "sha256": "d9ef86e9fb575eb79b536977fcaa97d4c60fbef032a5773f40ecb062a71cf02f",
+        "files": [
+          {
+            "path": "drako/0005000010143500.zip",
+            "size": 8930376,
+            "sha256": "d9ef86e9fb575eb79b536977fcaa97d4c60fbef032a5773f40ecb062a71cf02f"
+          }
+        ],
+        "transferable_shaders": 14106,
+        "native_shaders": 14106,
+        "excluded_shaders": 0
+      }
+    },
+    "0005000010143600": {
+      "name": "Zelda Wind Waker HD",
+      "region": "EUR",
+      "comment": "Game played through",
+      "author": [
+        "chriztr",
+        "bell07"
+      ],
+      "shaderCount": 11702,
+      "pipelineCount": 17555,
+      "deko": {
+        "size": 6758948,
+        "sha256": "7c9b5c82e3d420d9543e77b84dd30fe5a879744a3672e9daf774634687f80407",
+        "files": [
+          {
+            "path": "deko/0005000010143600.zip",
+            "size": 6758948,
+            "sha256": "7c9b5c82e3d420d9543e77b84dd30fe5a879744a3672e9daf774634687f80407"
+          }
+        ],
+        "transferable_shaders": 11702,
+        "native_shaders": 11702,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 7438865,
+        "sha256": "db2f103c94ea3a080709c4898dc7e9e0f4410513280fd4d1dfb79dfd2708e15f",
+        "files": [
+          {
+            "path": "drako/0005000010143600.zip",
+            "size": 7438865,
+            "sha256": "db2f103c94ea3a080709c4898dc7e9e0f4410513280fd4d1dfb79dfd2708e15f"
+          }
+        ],
+        "transferable_shaders": 11702,
+        "native_shaders": 11702,
+        "excluded_shaders": 0
+      }
+    },
+    "0005000010144f00": {
+      "name": "Super Smash Bros. U",
+      "region": "USA",
+      "comment": "I let the CPU play against each other on some maps / Game has been played a bit",
+      "author": [
+        "fhAifN",
+        "chriztr",
+        "Niko"
+      ],
+      "shaderCount": 4160,
+      "pipelineCount": 11811,
+      "deko": {
+        "size": 14169342,
+        "sha256": "6535bc7067e4c5e1c0188478add0c8f615c1026bbd28595e4082b3f1c346962d",
+        "files": [
+          {
+            "path": "deko/0005000010144f00.zip",
+            "size": 14169342,
+            "sha256": "6535bc7067e4c5e1c0188478add0c8f615c1026bbd28595e4082b3f1c346962d"
+          }
+        ],
+        "transferable_shaders": 4160,
+        "native_shaders": 4160,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 14735296,
+        "sha256": "ce38d7d4c20642a7826b950b6b72c63e087b7c9fbe2b115f56a18b75657a6a9c",
+        "files": [
+          {
+            "path": "drako/0005000010144f00.zip",
+            "size": 14735296,
+            "sha256": "ce38d7d4c20642a7826b950b6b72c63e087b7c9fbe2b115f56a18b75657a6a9c"
+          }
+        ],
+        "transferable_shaders": 4160,
+        "native_shaders": 4160,
+        "excluded_shaders": 0
+      }
+    },
+    "0005000010145000": {
+      "name": "Super Smash Bros. U",
+      "region": "EUR",
+      "comment": "I let the CPU play against each other on ever map available.",
+      "author": "chriztr",
+      "shaderCount": 2914,
+      "pipelineCount": 7181,
+      "deko": {
+        "size": 9922928,
+        "sha256": "94af66722f82149a4a9f77de266b8e945cb367a1807e264ddc8baaedc1d4d78e",
+        "files": [
+          {
+            "path": "deko/0005000010145000.zip",
+            "size": 9922928,
+            "sha256": "94af66722f82149a4a9f77de266b8e945cb367a1807e264ddc8baaedc1d4d78e"
+          }
+        ],
+        "transferable_shaders": 2914,
+        "native_shaders": 2914,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 10255526,
+        "sha256": "994383a3ad8bd1ba28aee1fc71a6040b3af5e681be5daa48e0bb967407e504b6",
+        "files": [
+          {
+            "path": "drako/0005000010145000.zip",
+            "size": 10255526,
+            "sha256": "994383a3ad8bd1ba28aee1fc71a6040b3af5e681be5daa48e0bb967407e504b6"
+          }
+        ],
+        "transferable_shaders": 2914,
+        "native_shaders": 2914,
+        "excluded_shaders": 0
+      }
+    },
+    "0005000010145c00": {
+      "name": "Super Mario 3D World",
+      "region": "USA",
+      "comment": "Played all levels including bonus stages.",
+      "author": [
+        "Haruki1707",
+        "Niko"
+      ],
+      "shaderCount": 3929,
+      "pipelineCount": 8040,
+      "deko": {
+        "size": 12057712,
+        "sha256": "1319e2e03d873772f007a748c9c470c0540b12a89f5e293f38a5227d6f6a198f",
+        "files": [
+          {
+            "path": "deko/0005000010145c00.zip",
+            "size": 12057712,
+            "sha256": "1319e2e03d873772f007a748c9c470c0540b12a89f5e293f38a5227d6f6a198f"
+          }
+        ],
+        "transferable_shaders": 3929,
+        "native_shaders": 3929,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 13208454,
+        "sha256": "37d5ad7e9ddc9576bbcdd5521ddf3a27f8c7c66afb68196779a5754c13eec0d5",
+        "files": [
+          {
+            "path": "drako/0005000010145c00.zip",
+            "size": 13208454,
+            "sha256": "37d5ad7e9ddc9576bbcdd5521ddf3a27f8c7c66afb68196779a5754c13eec0d5"
+          }
+        ],
+        "transferable_shaders": 3929,
+        "native_shaders": 3929,
+        "excluded_shaders": 0
+      }
+    },
+    "0005000010145d00": {
+      "name": "Super Mario 3D World",
+      "region": "EUR",
+      "comment": "Played through all level except bonus stages.",
+      "author": "chriztr",
+      "shaderCount": 4058,
+      "pipelineCount": 7320,
+      "deko": {
+        "size": 12733050,
+        "sha256": "4bdc6350ef7a8efb0071fb2bb2528b6da56ef5a33c73a275e7ac9e4d6f046123",
+        "files": [
+          {
+            "path": "deko/0005000010145d00.zip",
+            "size": 12733050,
+            "sha256": "4bdc6350ef7a8efb0071fb2bb2528b6da56ef5a33c73a275e7ac9e4d6f046123"
+          }
+        ],
+        "transferable_shaders": 4058,
+        "native_shaders": 4058,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 13935565,
+        "sha256": "7aa8f394a28fd37b835899a7127c4503ad656e3f19e4afc5fedfee8153cfdb1b",
+        "files": [
+          {
+            "path": "drako/0005000010145d00.zip",
+            "size": 13935565,
+            "sha256": "7aa8f394a28fd37b835899a7127c4503ad656e3f19e4afc5fedfee8153cfdb1b"
+          }
+        ],
+        "transferable_shaders": 4058,
+        "native_shaders": 4058,
+        "excluded_shaders": 0
+      }
+    },
+    "0005000010146800": {
+      "name": "Call of Duty: Ghosts",
+      "region": "USA",
+      "comment": "",
+      "author": "Niko",
+      "shaderCount": 2985,
+      "pipelineCount": 4202,
+      "deko": {
+        "size": 8553372,
+        "sha256": "c97fdb2f5443ba09eff5927a640c4747344000d5bc991f6cd520b3ef3d050d45",
+        "files": [
+          {
+            "path": "deko/0005000010146800.zip",
+            "size": 8553372,
+            "sha256": "c97fdb2f5443ba09eff5927a640c4747344000d5bc991f6cd520b3ef3d050d45"
+          }
+        ],
+        "transferable_shaders": 2985,
+        "native_shaders": 2985,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 9184904,
+        "sha256": "5039ae7a885056a17afaab4113a1773423334b7f3473ca9fa61b177cc3cd0b11",
+        "files": [
+          {
+            "path": "drako/0005000010146800.zip",
+            "size": 9184904,
+            "sha256": "5039ae7a885056a17afaab4113a1773423334b7f3473ca9fa61b177cc3cd0b11"
+          }
+        ],
+        "transferable_shaders": 2985,
+        "native_shaders": 2985,
+        "excluded_shaders": 0
+      }
+    },
+    "0005000010146a00": {
+      "name": "The Amazing Spider-Man 2™",
+      "region": "USA",
+      "comment": "",
+      "author": "Niko",
+      "shaderCount": 2094,
+      "pipelineCount": 3740,
+      "deko": {
+        "size": 2970290,
+        "sha256": "102e77a675dc0682f761808126183ba284f395ecfc99113440aaaaaa09fd85f5",
+        "files": [
+          {
+            "path": "deko/0005000010146a00.zip",
+            "size": 2970290,
+            "sha256": "102e77a675dc0682f761808126183ba284f395ecfc99113440aaaaaa09fd85f5"
+          }
+        ],
+        "transferable_shaders": 2094,
+        "native_shaders": 2094,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 3113352,
+        "sha256": "15404b2c731bc226164c0664dd76368f44c2160eb66c8ac4e5ca66aab22fd607",
+        "files": [
+          {
+            "path": "drako/0005000010146a00.zip",
+            "size": 3113352,
+            "sha256": "15404b2c731bc226164c0664dd76368f44c2160eb66c8ac4e5ca66aab22fd607"
+          }
+        ],
+        "transferable_shaders": 2094,
+        "native_shaders": 2094,
+        "excluded_shaders": 0
+      }
+    },
+    "000500001014c100": {
+      "name": "Transformers: Rise of the Dark Spark",
+      "region": "USA",
+      "comment": "",
+      "author": "Niko",
+      "shaderCount": 645,
+      "pipelineCount": 256,
+      "deko": {
+        "size": 1656396,
+        "sha256": "4f8d2fd9bf0640f108d06d1e2d71f0e307630d68e46f5660e14290a4cca74ce9",
+        "files": [
+          {
+            "path": "deko/000500001014c100.zip",
+            "size": 1656396,
+            "sha256": "4f8d2fd9bf0640f108d06d1e2d71f0e307630d68e46f5660e14290a4cca74ce9"
+          }
+        ],
+        "transferable_shaders": 645,
+        "native_shaders": 645,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 1650282,
+        "sha256": "74d2c260eed209fe10d6f2602967c361868f075cd0e2bf78f1718d818e898536",
+        "files": [
+          {
+            "path": "drako/000500001014c100.zip",
+            "size": 1650282,
+            "sha256": "74d2c260eed209fe10d6f2602967c361868f075cd0e2bf78f1718d818e898536"
+          }
+        ],
+        "transferable_shaders": 645,
+        "native_shaders": 645,
+        "excluded_shaders": 0
+      }
+    },
+    "000500001014d200": {
+      "name": "Fatal Frame / Project Zero Maiden of Black Waters (零 ～濡鴉ノ巫女～)",
+      "region": "JPN",
+      "comment": "Played a bit between prolouge and the 4th drop",
+      "author": "chriztr",
+      "shaderCount": 836,
+      "pipelineCount": 1471,
+      "deko": {
+        "size": 2441409,
+        "sha256": "18d68d1b04e7a4ad84ea81277470596fb6132e7944e4e86da9d97563581aca70",
+        "files": [
+          {
+            "path": "deko/000500001014d200.zip",
+            "size": 2441409,
+            "sha256": "18d68d1b04e7a4ad84ea81277470596fb6132e7944e4e86da9d97563581aca70"
+          }
+        ],
+        "transferable_shaders": 836,
+        "native_shaders": 836,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 2454948,
+        "sha256": "c2b1b0b3c92ec74a7232e281bd74ebc57e4e1346de2de45d7e1424db921dfae8",
+        "files": [
+          {
+            "path": "drako/000500001014d200.zip",
+            "size": 2454948,
+            "sha256": "c2b1b0b3c92ec74a7232e281bd74ebc57e4e1346de2de45d7e1424db921dfae8"
+          }
+        ],
+        "transferable_shaders": 836,
+        "native_shaders": 836,
+        "excluded_shaders": 0
+      }
+    },
+    "000500001014de00": {
+      "name": "The LEGO® Movie Videogame",
+      "region": "USA",
+      "comment": "",
+      "author": "Niko",
+      "shaderCount": 656,
+      "pipelineCount": 710,
+      "deko": {
+        "size": 1227165,
+        "sha256": "7c23588f8340fb0a060f761175c7b13d267f7923fbb5b755715e0eb233bcc003",
+        "files": [
+          {
+            "path": "deko/000500001014de00.zip",
+            "size": 1227165,
+            "sha256": "7c23588f8340fb0a060f761175c7b13d267f7923fbb5b755715e0eb233bcc003"
+          }
+        ],
+        "transferable_shaders": 656,
+        "native_shaders": 656,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 1289076,
+        "sha256": "202ec9bab6cb07c2ac9454a27a103a15e4759959356583a6a88c689d55f7e165",
+        "files": [
+          {
+            "path": "drako/000500001014de00.zip",
+            "size": 1289076,
+            "sha256": "202ec9bab6cb07c2ac9454a27a103a15e4759959356583a6a88c689d55f7e165"
+          }
+        ],
+        "transferable_shaders": 656,
+        "native_shaders": 656,
+        "excluded_shaders": 0
+      }
+    },
+    "000500001016a700": {
+      "name": "LEGO® The Hobbit™",
+      "region": "USA",
+      "comment": "",
+      "author": "Niko",
+      "shaderCount": 858,
+      "pipelineCount": 915,
+      "deko": {
+        "size": 1868416,
+        "sha256": "cbe64c3fd7e1ad429770e8639ef6e9ff13c24ed9a2507f50fbf6a7da998376a4",
+        "files": [
+          {
+            "path": "deko/000500001016a700.zip",
+            "size": 1868416,
+            "sha256": "cbe64c3fd7e1ad429770e8639ef6e9ff13c24ed9a2507f50fbf6a7da998376a4"
+          }
+        ],
+        "transferable_shaders": 858,
+        "native_shaders": 858,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 1949634,
+        "sha256": "d0f1cbdde7628e1c4097456a707872bfd5d25db4ae5caa606e8c1898bfbe1530",
+        "files": [
+          {
+            "path": "drako/000500001016a700.zip",
+            "size": 1949634,
+            "sha256": "d0f1cbdde7628e1c4097456a707872bfd5d25db4ae5caa606e8c1898bfbe1530"
+          }
+        ],
+        "transferable_shaders": 858,
+        "native_shaders": 858,
+        "excluded_shaders": 0
+      }
+    },
+    "000500001016ad00": {
+      "name": "LEGO® Batman™ 3 Beyond Gotham",
+      "region": "USA",
+      "comment": "",
+      "author": "Niko",
+      "shaderCount": 1586,
+      "pipelineCount": 2335,
+      "deko": {
+        "size": 1807153,
+        "sha256": "7ce037e073cfa3685bf021a277d326290fea5297ac3129e8fabbc1c24bcce129",
+        "files": [
+          {
+            "path": "deko/000500001016ad00.zip",
+            "size": 1807153,
+            "sha256": "7ce037e073cfa3685bf021a277d326290fea5297ac3129e8fabbc1c24bcce129"
+          }
+        ],
+        "transferable_shaders": 906,
+        "native_shaders": 906,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 1883753,
+        "sha256": "5c860789be02955485ac7e42a0653a9e44f8c1ffe9f7a500e087ec7e6c8f0a17",
+        "files": [
+          {
+            "path": "drako/000500001016ad00.zip",
+            "size": 1883753,
+            "sha256": "5c860789be02955485ac7e42a0653a9e44f8c1ffe9f7a500e087ec7e6c8f0a17"
+          }
+        ],
+        "transferable_shaders": 906,
+        "native_shaders": 906,
+        "excluded_shaders": 0
+      }
+    },
+    "0005000010172600": {
+      "name": "Bayonetta 2",
+      "region": "USA",
+      "comment": "Story mode beaten / Game completed",
+      "author": [
+        "u/DeepUnknown",
+        "Niko"
+      ],
+      "shaderCount": 1183,
+      "pipelineCount": 3042,
+      "deko": {
+        "size": 3678542,
+        "sha256": "91ed0660b35f6f56df9ac7a64b48f0961e1f1a3b1ea16ac3ee246c54019f1039",
+        "files": [
+          {
+            "path": "deko/0005000010172600.zip",
+            "size": 3678542,
+            "sha256": "91ed0660b35f6f56df9ac7a64b48f0961e1f1a3b1ea16ac3ee246c54019f1039"
+          }
+        ],
+        "transferable_shaders": 1183,
+        "native_shaders": 1183,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 3690572,
+        "sha256": "d48195381dcd5fdd0ee7c9550c81d3b0668c0357957ebe8976aa7a5d4d73f259",
+        "files": [
+          {
+            "path": "drako/0005000010172600.zip",
+            "size": 3690572,
+            "sha256": "d48195381dcd5fdd0ee7c9550c81d3b0668c0357957ebe8976aa7a5d4d73f259"
+          }
+        ],
+        "transferable_shaders": 1183,
+        "native_shaders": 1183,
+        "excluded_shaders": 0
+      }
+    },
+    "0005000010172700": {
+      "name": "Bayonetta 2",
+      "region": "EUR",
+      "comment": "Just started a new game, haven't spent much time with it yet",
+      "author": "chriztr",
+      "shaderCount": 838,
+      "pipelineCount": 1516,
+      "deko": {
+        "size": 2623284,
+        "sha256": "4c9e88ac3698d9ad595626170e007d4183c894c77faa7d6d6621b0fe5010b3b6",
+        "files": [
+          {
+            "path": "deko/0005000010172700.zip",
+            "size": 2623284,
+            "sha256": "4c9e88ac3698d9ad595626170e007d4183c894c77faa7d6d6621b0fe5010b3b6"
+          }
+        ],
+        "transferable_shaders": 838,
+        "native_shaders": 838,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 2639093,
+        "sha256": "de70fb344cd08e9d6133aa1db8899bac77c76af8c9f935f4152edcf37c435f68",
+        "files": [
+          {
+            "path": "drako/0005000010172700.zip",
+            "size": 2639093,
+            "sha256": "de70fb344cd08e9d6133aa1db8899bac77c76af8c9f935f4152edcf37c435f68"
+          }
+        ],
+        "transferable_shaders": 838,
+        "native_shaders": 838,
+        "excluded_shaders": 0
+      }
+    },
+    "0005000010176900": {
+      "name": "Splatoon",
+      "region": "USA",
+      "comment": "Played a few turfs myself and merged with BiZkViT's playthrough",
+      "author": [
+        "chriztr",
+        "BiZkViT",
+        "Niko"
+      ],
+      "shaderCount": 6096,
+      "pipelineCount": 10341,
+      "deko": {
+        "size": 20029850,
+        "sha256": "465ba4039332809e777872955266e37e0a40741a1ec9d03a87066b0f829e54a4",
+        "files": [
+          {
+            "path": "deko/0005000010176900.zip",
+            "size": 20029850,
+            "sha256": "465ba4039332809e777872955266e37e0a40741a1ec9d03a87066b0f829e54a4"
+          }
+        ],
+        "transferable_shaders": 6096,
+        "native_shaders": 6096,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 21018767,
+        "sha256": "fa3990af5afd5d11958f1b21ab7067abb403a9e7548934e2fc433407382667ff",
+        "files": [
+          {
+            "path": "drako/0005000010176900.zip",
+            "size": 21018767,
+            "sha256": "fa3990af5afd5d11958f1b21ab7067abb403a9e7548934e2fc433407382667ff"
+          }
+        ],
+        "transferable_shaders": 6096,
+        "native_shaders": 6096,
+        "excluded_shaders": 0
+      }
+    },
+    "0005000010176a00": {
+      "name": "Splatoon",
+      "region": "EUR",
+      "comment": "All of the multiplayer stages' shaders have been cached and a majority of the hero mode's stages have also been cached",
+      "author": [
+        "chriztr",
+        "Octo#4533"
+      ],
+      "shaderCount": 6642,
+      "pipelineCount": 12233,
+      "deko": {
+        "size": 21982410,
+        "sha256": "c2cf2d81687e84573ee2570cb25c478f5bc8a54bc83589885f6e3facd6b2621d",
+        "files": [
+          {
+            "path": "deko/0005000010176a00.zip",
+            "size": 21982410,
+            "sha256": "c2cf2d81687e84573ee2570cb25c478f5bc8a54bc83589885f6e3facd6b2621d"
+          }
+        ],
+        "transferable_shaders": 6642,
+        "native_shaders": 6642,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 23032418,
+        "sha256": "3cf1a33070a50529fdb4c29ffaac888200f1eabe8016e81a069107d048a1b77e",
+        "files": [
+          {
+            "path": "drako/0005000010176a00.zip",
+            "size": 23032418,
+            "sha256": "3cf1a33070a50529fdb4c29ffaac888200f1eabe8016e81a069107d048a1b77e"
+          }
+        ],
+        "transferable_shaders": 6642,
+        "native_shaders": 6642,
+        "excluded_shaders": 0
+      }
+    },
+    "0005000010180600": {
+      "name": "Captain Toad: Treasure Tracker",
+      "region": "USA",
+      "comment": "At the end of the first chapter",
+      "author": [
+        "chriztr",
+        "Niko"
+      ],
+      "shaderCount": 1130,
+      "pipelineCount": 1790,
+      "deko": {
+        "size": 3790826,
+        "sha256": "c984e5e4c1b95e2456f41029ae2a3c4c8dcb5caeb66b59257ce2cff1aa90ed02",
+        "files": [
+          {
+            "path": "deko/0005000010180600.zip",
+            "size": 3790826,
+            "sha256": "c984e5e4c1b95e2456f41029ae2a3c4c8dcb5caeb66b59257ce2cff1aa90ed02"
+          }
+        ],
+        "transferable_shaders": 1130,
+        "native_shaders": 1130,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 4015874,
+        "sha256": "65a20a9556cea94579bcb08853eb634ac3dbf33e26314d3703ad556e07a89312",
+        "files": [
+          {
+            "path": "drako/0005000010180600.zip",
+            "size": 4015874,
+            "sha256": "65a20a9556cea94579bcb08853eb634ac3dbf33e26314d3703ad556e07a89312"
+          }
+        ],
+        "transferable_shaders": 1130,
+        "native_shaders": 1130,
+        "excluded_shaders": 0
+      }
+    },
+    "0005000010180700": {
+      "name": "Captain Toad: Treasure Tracker",
+      "region": "EUR",
+      "comment": "Played through the first three chapthers and some of the bonus levels.",
+      "author": "chriztr",
+      "shaderCount": 1975,
+      "pipelineCount": 2356,
+      "deko": {
+        "size": 7236532,
+        "sha256": "5fa3f2156d74e19fe248d7614823222df4a3e575ea41a3166b15dc0379a1edc9",
+        "files": [
+          {
+            "path": "deko/0005000010180700.zip",
+            "size": 7236532,
+            "sha256": "5fa3f2156d74e19fe248d7614823222df4a3e575ea41a3166b15dc0379a1edc9"
+          }
+        ],
+        "transferable_shaders": 1975,
+        "native_shaders": 1975,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 7631337,
+        "sha256": "0922aa43044e3280326130e740a7f50190a80ead535a4fb9644596eb80e94dc7",
+        "files": [
+          {
+            "path": "drako/0005000010180700.zip",
+            "size": 7631337,
+            "sha256": "0922aa43044e3280326130e740a7f50190a80ead535a4fb9644596eb80e94dc7"
+          }
+        ],
+        "transferable_shaders": 1975,
+        "native_shaders": 1975,
+        "excluded_shaders": 0
+      }
+    },
+    "0005000010184d00": {
+      "name": "Yoshi's Woolly World",
+      "region": "USA",
+      "comment": "100% playthrough by 1santiaguito",
+      "author": [
+        "1santiaguito",
+        "Niko"
+      ],
+      "shaderCount": 4324,
+      "pipelineCount": 13768,
+      "deko": {
+        "size": 30869718,
+        "sha256": "72f5f224b3ca6993392b689eb169f5cef0745ad5acee7957994b5147e2e9a44d",
+        "files": [
+          {
+            "path": "deko/0005000010184d00.zip",
+            "size": 30869718,
+            "sha256": "72f5f224b3ca6993392b689eb169f5cef0745ad5acee7957994b5147e2e9a44d"
+          }
+        ],
+        "transferable_shaders": 4324,
+        "native_shaders": 4324,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 29161213,
+        "sha256": "4eace3c2b4f148f099b0939caa702028c75cdd36232c6565250c53d5fdc1c836",
+        "files": [
+          {
+            "path": "drako/0005000010184d00.zip",
+            "size": 29161213,
+            "sha256": "4eace3c2b4f148f099b0939caa702028c75cdd36232c6565250c53d5fdc1c836"
+          }
+        ],
+        "transferable_shaders": 4324,
+        "native_shaders": 4324,
+        "excluded_shaders": 0
+      }
+    },
+    "0005000010184e00": {
+      "name": "Yoshi's Woolly World",
+      "region": "EUR",
+      "comment": "Normal playthrough.",
+      "author": [
+        "chriztr",
+        "Tomk007",
+        "bell07"
+      ],
+      "shaderCount": 4129,
+      "pipelineCount": 11142,
+      "deko": {
+        "size": 29615079,
+        "sha256": "6298b4821a17a14b9e588432c36502ede3e9d0ff0bfbca8bc1db6f99d3628371",
+        "files": [
+          {
+            "path": "deko/0005000010184e00.zip",
+            "size": 29615079,
+            "sha256": "6298b4821a17a14b9e588432c36502ede3e9d0ff0bfbca8bc1db6f99d3628371"
+          }
+        ],
+        "transferable_shaders": 4129,
+        "native_shaders": 4129,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 27898235,
+        "sha256": "b0fd0c487be8a8e42254844e94811c8d9559207299c8501515c213965540832c",
+        "files": [
+          {
+            "path": "drako/0005000010184e00.zip",
+            "size": 27898235,
+            "sha256": "b0fd0c487be8a8e42254844e94811c8d9559207299c8501515c213965540832c"
+          }
+        ],
+        "transferable_shaders": 4129,
+        "native_shaders": 4129,
+        "excluded_shaders": 0
+      }
+    },
+    "000500001019e500": {
+      "name": "Zelda Twilight Princess HD",
+      "region": "USA",
+      "comment": "Completed the game with a causal playthough, watched the end credits as well.",
+      "author": "chriztr",
+      "shaderCount": 2537,
+      "pipelineCount": 1876,
+      "deko": {
+        "size": 3731893,
+        "sha256": "f4f2324ad9a6142b33a469aa0264250a39e3ca9b198c396132a9b6a9b4ddbf9c",
+        "files": [
+          {
+            "path": "deko/000500001019e500.zip",
+            "size": 3731893,
+            "sha256": "f4f2324ad9a6142b33a469aa0264250a39e3ca9b198c396132a9b6a9b4ddbf9c"
+          }
+        ],
+        "transferable_shaders": 2537,
+        "native_shaders": 2537,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 4176004,
+        "sha256": "6ae4747cee10c4f3d489b4a65aba1943f75a9cf260cefdd3aaf5f425fcf70006",
+        "files": [
+          {
+            "path": "drako/000500001019e500.zip",
+            "size": 4176004,
+            "sha256": "6ae4747cee10c4f3d489b4a65aba1943f75a9cf260cefdd3aaf5f425fcf70006"
+          }
+        ],
+        "transferable_shaders": 2537,
+        "native_shaders": 2537,
+        "excluded_shaders": 0
+      }
+    },
+    "000500001019e600": {
+      "name": "Zelda Twilight Princess HD",
+      "region": "EUR",
+      "comment": "Completed the game with a causal playthough, watched the end credits as well.",
+      "author": [
+        "chriztr",
+        "bell07"
+      ],
+      "shaderCount": 2628,
+      "pipelineCount": 2027,
+      "deko": {
+        "size": 3895754,
+        "sha256": "f4c29ef902287d9ac6348953325bf38777664c6a8009ec259c2ad5c7f6cbe900",
+        "files": [
+          {
+            "path": "deko/000500001019e600.zip",
+            "size": 3895754,
+            "sha256": "f4c29ef902287d9ac6348953325bf38777664c6a8009ec259c2ad5c7f6cbe900"
+          }
+        ],
+        "transferable_shaders": 2628,
+        "native_shaders": 2628,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 4351822,
+        "sha256": "b77afed213485974e7a2c85f7d3edf34a337b986bfe93a1e46e94a49d0b3f4f8",
+        "files": [
+          {
+            "path": "drako/000500001019e600.zip",
+            "size": 4351822,
+            "sha256": "b77afed213485974e7a2c85f7d3edf34a337b986bfe93a1e46e94a49d0b3f4f8"
+          }
+        ],
+        "transferable_shaders": 2628,
+        "native_shaders": 2628,
+        "excluded_shaders": 0
+      }
+    },
+    "00050000101a3500": {
+      "name": "Mario Tennis Ultra Smash",
+      "region": "USA",
+      "comment": "Full / close to full cache?",
+      "author": [
+        "BiZkViT",
+        "Niko"
+      ],
+      "shaderCount": 1183,
+      "pipelineCount": 2041,
+      "deko": {
+        "size": 2788656,
+        "sha256": "93df6c9a4a813e4ace3b7c50e61abf04e57f4186ed0a66c4224f26371944ecdd",
+        "files": [
+          {
+            "path": "deko/00050000101a3500.zip",
+            "size": 2788656,
+            "sha256": "93df6c9a4a813e4ace3b7c50e61abf04e57f4186ed0a66c4224f26371944ecdd"
+          }
+        ],
+        "transferable_shaders": 1183,
+        "native_shaders": 1183,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 3003755,
+        "sha256": "3f02920ea2471e7f666cb9781902dbd686d58aaa0c317c4c196b9fd36c288b18",
+        "files": [
+          {
+            "path": "drako/00050000101a3500.zip",
+            "size": 3003755,
+            "sha256": "3f02920ea2471e7f666cb9781902dbd686d58aaa0c317c4c196b9fd36c288b18"
+          }
+        ],
+        "transferable_shaders": 1183,
+        "native_shaders": 1183,
+        "excluded_shaders": 0
+      }
+    },
+    "00050000101a4800": {
+      "name": "Lost Reavers",
+      "region": "USA",
+      "comment": "",
+      "author": "Niko",
+      "shaderCount": 111,
+      "pipelineCount": 69,
+      "deko": {
+        "size": 159770,
+        "sha256": "6ad769da01e9d34b46e17d6222344ccded4eae62e561e5662c7e55382ee32928",
+        "files": [
+          {
+            "path": "deko/00050000101a4800.zip",
+            "size": 159770,
+            "sha256": "6ad769da01e9d34b46e17d6222344ccded4eae62e561e5662c7e55382ee32928"
+          }
+        ],
+        "transferable_shaders": 111,
+        "native_shaders": 111,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 165249,
+        "sha256": "c917e20b53a138ac52e0aad14ac453f8c412c9c4c5b82d696ffeab211c9e335b",
+        "files": [
+          {
+            "path": "drako/00050000101a4800.zip",
+            "size": 165249,
+            "sha256": "c917e20b53a138ac52e0aad14ac453f8c412c9c4c5b82d696ffeab211c9e335b"
+          }
+        ],
+        "transferable_shaders": 111,
+        "native_shaders": 111,
+        "excluded_shaders": 0
+      }
+    },
+    "00050000101a4f01": {
+      "name": "Cube Life: Pixel Action Heroes Demo",
+      "region": "USA",
+      "comment": "",
+      "author": "Niko",
+      "shaderCount": 49,
+      "pipelineCount": 42,
+      "deko": {
+        "size": 35305,
+        "sha256": "21208f0643daacb8ac00dde81d9f1b64741971345b95c89c763e60551000907e",
+        "files": [
+          {
+            "path": "deko/00050000101a4f01.zip",
+            "size": 35305,
+            "sha256": "21208f0643daacb8ac00dde81d9f1b64741971345b95c89c763e60551000907e"
+          }
+        ],
+        "transferable_shaders": 49,
+        "native_shaders": 49,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 39437,
+        "sha256": "e9315c1641181f415de5da3bf5ca0fe728ef951454fd2154cc8a8937fc202f4d",
+        "files": [
+          {
+            "path": "drako/00050000101a4f01.zip",
+            "size": 39437,
+            "sha256": "e9315c1641181f415de5da3bf5ca0fe728ef951454fd2154cc8a8937fc202f4d"
+          }
+        ],
+        "transferable_shaders": 49,
+        "native_shaders": 49,
+        "excluded_shaders": 0
+      }
+    },
+    "00050000101a6200": {
+      "name": "LEGO® Jurassic World™",
+      "region": "USA",
+      "comment": "",
+      "author": "Niko",
+      "shaderCount": 858,
+      "pipelineCount": 932,
+      "deko": {
+        "size": 1605911,
+        "sha256": "c9ef10f252a79ecadc0c5e2b8d044d1484d8f5980c6bac4ac58d0c5420da3c4d",
+        "files": [
+          {
+            "path": "deko/00050000101a6200.zip",
+            "size": 1605911,
+            "sha256": "c9ef10f252a79ecadc0c5e2b8d044d1484d8f5980c6bac4ac58d0c5420da3c4d"
+          }
+        ],
+        "transferable_shaders": 858,
+        "native_shaders": 858,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 1664881,
+        "sha256": "b9e0b9525822b5965748726e8a3918f6fb1a5e15238e64072e50c5dec509e212",
+        "files": [
+          {
+            "path": "drako/00050000101a6200.zip",
+            "size": 1664881,
+            "sha256": "b9e0b9525822b5965748726e8a3918f6fb1a5e15238e64072e50c5dec509e212"
+          }
+        ],
+        "transferable_shaders": 858,
+        "native_shaders": 858,
+        "excluded_shaders": 0
+      }
+    },
+    "00050000101a6500": {
+      "name": "Kung Fu Panda Showdown of Legendary Legends",
+      "region": "USA",
+      "comment": "",
+      "author": "Niko",
+      "shaderCount": 94,
+      "pipelineCount": 107,
+      "deko": {
+        "size": 241958,
+        "sha256": "abda5e252299b5658e8599a89b991b4efe77be91634b5e47c053bad42a2b4265",
+        "files": [
+          {
+            "path": "deko/00050000101a6500.zip",
+            "size": 241958,
+            "sha256": "abda5e252299b5658e8599a89b991b4efe77be91634b5e47c053bad42a2b4265"
+          }
+        ],
+        "transferable_shaders": 94,
+        "native_shaders": 94,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 266858,
+        "sha256": "af59dd1e573fa5983b822bd5fde2c922b839ee5ecda3c97894c5f5d53f5e797e",
+        "files": [
+          {
+            "path": "drako/00050000101a6500.zip",
+            "size": 266858,
+            "sha256": "af59dd1e573fa5983b822bd5fde2c922b839ee5ecda3c97894c5f5d53f5e797e"
+          }
+        ],
+        "transferable_shaders": 94,
+        "native_shaders": 94,
+        "excluded_shaders": 0
+      }
+    },
+    "00050000101abc00": {
+      "name": "Kirby and the Rainbow Curse",
+      "region": "USA",
+      "comment": "Not 100%, but I played each level for more than a minute, including bosses and all UI menu staff.",
+      "author": [
+        "BiZkViT",
+        "Niko"
+      ],
+      "shaderCount": 2824,
+      "pipelineCount": 433,
+      "deko": {
+        "size": 3991705,
+        "sha256": "957aaf87eff04105d89012ffc52b36cf0bfb2c62e84db8e1809d87db0d118426",
+        "files": [
+          {
+            "path": "deko/00050000101abc00.zip",
+            "size": 3991705,
+            "sha256": "957aaf87eff04105d89012ffc52b36cf0bfb2c62e84db8e1809d87db0d118426"
+          }
+        ],
+        "transferable_shaders": 2824,
+        "native_shaders": 2824,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 4509343,
+        "sha256": "c39662809f5699e9f17981bb245b9af5bc7eb365dcc4bb2f08fb6e9d1bd316a7",
+        "files": [
+          {
+            "path": "drako/00050000101abc00.zip",
+            "size": 4509343,
+            "sha256": "c39662809f5699e9f17981bb245b9af5bc7eb365dcc4bb2f08fb6e9d1bd316a7"
+          }
+        ],
+        "transferable_shaders": 2824,
+        "native_shaders": 2824,
+        "excluded_shaders": 0
+      }
+    },
+    "00050000101b0400": {
+      "name": "Star Fox Zero",
+      "region": "USA",
+      "comment": "",
+      "author": "Niko",
+      "shaderCount": 29,
+      "pipelineCount": 24,
+      "deko": {
+        "size": 21783,
+        "sha256": "180a053e2b67f819a07c58483b78122bbbbfb35431ce582f80dd7bc088ffc199",
+        "files": [
+          {
+            "path": "deko/00050000101b0400.zip",
+            "size": 21783,
+            "sha256": "180a053e2b67f819a07c58483b78122bbbbfb35431ce582f80dd7bc088ffc199"
+          }
+        ],
+        "transferable_shaders": 29,
+        "native_shaders": 29,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 23385,
+        "sha256": "4de0b2896c0e2db235bcad1cafc009f68334c7ff3825869b4572107826c09e19",
+        "files": [
+          {
+            "path": "drako/00050000101b0400.zip",
+            "size": 23385,
+            "sha256": "4de0b2896c0e2db235bcad1cafc009f68334c7ff3825869b4572107826c09e19"
+          }
+        ],
+        "transferable_shaders": 29,
+        "native_shaders": 29,
+        "excluded_shaders": 0
+      }
+    },
+    "00050000101b9600": {
+      "name": "Super Destronaut",
+      "region": "USA",
+      "comment": "",
+      "author": "Niko",
+      "shaderCount": 8,
+      "pipelineCount": 6,
+      "deko": {
+        "size": 4069,
+        "sha256": "b24b39975218169167b3f559fa9924900d50fc78e3d9ca47a1c6d50b6f056785",
+        "files": [
+          {
+            "path": "deko/00050000101b9600.zip",
+            "size": 4069,
+            "sha256": "b24b39975218169167b3f559fa9924900d50fc78e3d9ca47a1c6d50b6f056785"
+          }
+        ],
+        "transferable_shaders": 8,
+        "native_shaders": 8,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 4369,
+        "sha256": "c4dd86c4331a56ad673545a4c38f689dccde092e574e7d5b801700338a075e8e",
+        "files": [
+          {
+            "path": "drako/00050000101b9600.zip",
+            "size": 4369,
+            "sha256": "c4dd86c4331a56ad673545a4c38f689dccde092e574e7d5b801700338a075e8e"
+          }
+        ],
+        "transferable_shaders": 8,
+        "native_shaders": 8,
+        "excluded_shaders": 0
+      }
+    },
+    "00050000101bec00": {
+      "name": "Star Fox Guard",
+      "region": "USA",
+      "comment": "",
+      "author": "Niko",
+      "shaderCount": 107,
+      "pipelineCount": 120,
+      "deko": {
+        "size": 174411,
+        "sha256": "383182a81e256881cce8a65765f64b37869d2002268420d9239a334a9226b205",
+        "files": [
+          {
+            "path": "deko/00050000101bec00.zip",
+            "size": 174411,
+            "sha256": "383182a81e256881cce8a65765f64b37869d2002268420d9239a334a9226b205"
+          }
+        ],
+        "transferable_shaders": 107,
+        "native_shaders": 107,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 182798,
+        "sha256": "13d4989eb85c1b6d42479243347ac406cd515e2cc6be0c4117c77c5582b40c71",
+        "files": [
+          {
+            "path": "drako/00050000101bec00.zip",
+            "size": 182798,
+            "sha256": "13d4989eb85c1b6d42479243347ac406cd515e2cc6be0c4117c77c5582b40c71"
+          }
+        ],
+        "transferable_shaders": 107,
+        "native_shaders": 107,
+        "excluded_shaders": 0
+      }
+    },
+    "00050000101bef00": {
+      "name": "LEGO® MARVEL's Avengers",
+      "region": "USA",
+      "comment": "",
+      "author": "Niko",
+      "shaderCount": 668,
+      "pipelineCount": 698,
+      "deko": {
+        "size": 1361074,
+        "sha256": "b58682b21572c42ebf69b684732fe400b46b2a0afcef537bc172849ddf41048b",
+        "files": [
+          {
+            "path": "deko/00050000101bef00.zip",
+            "size": 1361074,
+            "sha256": "b58682b21572c42ebf69b684732fe400b46b2a0afcef537bc172849ddf41048b"
+          }
+        ],
+        "transferable_shaders": 668,
+        "native_shaders": 668,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 1426270,
+        "sha256": "8ea8c5cc870167a54349f2c1ebf2fe6aafd5b365a7b190f2f45e964f5d9faf7b",
+        "files": [
+          {
+            "path": "drako/00050000101bef00.zip",
+            "size": 1426270,
+            "sha256": "8ea8c5cc870167a54349f2c1ebf2fe6aafd5b365a7b190f2f45e964f5d9faf7b"
+          }
+        ],
+        "transferable_shaders": 668,
+        "native_shaders": 668,
+        "excluded_shaders": 0
+      }
+    },
+    "00050000101c4c00": {
+      "name": "Xenoblade Chronicles X",
+      "region": "EUR",
+      "comment": "I completed the game yesterday after about 65+ hours of playtime. I definitely didn't do everything, but I think this cache should cover a lot if not most of what CEMU will outpu",
+      "author": "romatthe",
+      "shaderCount": 7860,
+      "pipelineCount": 34695,
+      "deko": {
+        "size": 14274372,
+        "sha256": "4d9a1f5b7736e794648596cfaf864284318dd47c698b4890e577e7726447567a",
+        "files": [
+          {
+            "path": "deko/00050000101c4c00.zip",
+            "size": 14274372,
+            "sha256": "4d9a1f5b7736e794648596cfaf864284318dd47c698b4890e577e7726447567a"
+          }
+        ],
+        "transferable_shaders": 7860,
+        "native_shaders": 7860,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 16154520,
+        "sha256": "aea2ebbd22f34d8b2f68da24899903ac011a4b1db63152936e6dec5bc8c94bfb",
+        "files": [
+          {
+            "path": "drako/00050000101c4c00.zip",
+            "size": 16154520,
+            "sha256": "aea2ebbd22f34d8b2f68da24899903ac011a4b1db63152936e6dec5bc8c94bfb"
+          }
+        ],
+        "transferable_shaders": 7860,
+        "native_shaders": 7860,
+        "excluded_shaders": 0
+      }
+    },
+    "00050000101c4d00": {
+      "name": "Xenoblade Chronicles X",
+      "region": "USA",
+      "comment": "",
+      "author": "Niko",
+      "shaderCount": 3315,
+      "pipelineCount": 7231,
+      "deko": {
+        "size": 5209945,
+        "sha256": "2e980f65fbe7d509b1a2c9e57af6798129fb07942c0593f10ddd76436e4589bb",
+        "files": [
+          {
+            "path": "deko/00050000101c4d00.zip",
+            "size": 5209945,
+            "sha256": "2e980f65fbe7d509b1a2c9e57af6798129fb07942c0593f10ddd76436e4589bb"
+          }
+        ],
+        "transferable_shaders": 3315,
+        "native_shaders": 3315,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 5870769,
+        "sha256": "111e8d2f33c817ec44c63d47819d8affe18417266aa51741588f0e87ecd6c119",
+        "files": [
+          {
+            "path": "drako/00050000101c4d00.zip",
+            "size": 5870769,
+            "sha256": "111e8d2f33c817ec44c63d47819d8affe18417266aa51741588f0e87ecd6c119"
+          }
+        ],
+        "transferable_shaders": 3315,
+        "native_shaders": 3315,
+        "excluded_shaders": 0
+      }
+    },
+    "00050000101c9300": {
+      "name": "Zelda Breath of The Wild (ゼルダの伝説 ブレス オブ ザ ワイルド)",
+      "region": "JPN",
+      "author": "百万战神#2946",
+      "shaderCount": 9627,
+      "pipelineCount": 32609,
+      "deko": {
+        "size": 46413283,
+        "sha256": "326ff13b165bec3859adb620f6a93c69434aa6cb9c34ad8ea650a4ad7b7f975e",
+        "files": [
+          {
+            "path": "deko/00050000101c9300.zip",
+            "size": 46413283,
+            "sha256": "326ff13b165bec3859adb620f6a93c69434aa6cb9c34ad8ea650a4ad7b7f975e"
+          }
+        ],
+        "transferable_shaders": 9623,
+        "native_shaders": 9623,
+        "excluded_shaders": 4
+      },
+      "drako": {
+        "size": 46731283,
+        "sha256": "8a24e105004e1cb37dc0607ee40e2c6742afe8dc0c5a5809efce22c5929e1f60",
+        "files": [
+          {
+            "path": "drako/00050000101c9300.zip",
+            "size": 46731283,
+            "sha256": "8a24e105004e1cb37dc0607ee40e2c6742afe8dc0c5a5809efce22c5929e1f60"
+          }
+        ],
+        "transferable_shaders": 9623,
+        "native_shaders": 9623,
+        "excluded_shaders": 4
+      }
+    },
+    "00050000101c9400": {
+      "name": "Zelda Breath of The Wild",
+      "region": "USA",
+      "comment": "Casual playthrough through all devine beast and beaten Ganon. Done over 110 shrines, 1st trail of the sword, etc.",
+      "author": [
+        "chriztr",
+        "Makonede",
+        "Niko",
+        "JPGMAFIA"
+      ],
+      "shaderCount": 8671,
+      "pipelineCount": 37356,
+      "deko": {
+        "size": 40851157,
+        "sha256": "5a8d3221edca4be08e03386f286c8c12a21c4bc92289030d166007bdc1f04aed",
+        "files": [
+          {
+            "path": "deko/00050000101c9400.zip",
+            "size": 40851157,
+            "sha256": "5a8d3221edca4be08e03386f286c8c12a21c4bc92289030d166007bdc1f04aed"
+          }
+        ],
+        "transferable_shaders": 8667,
+        "native_shaders": 8667,
+        "excluded_shaders": 4
+      },
+      "drako": {
+        "size": 41113596,
+        "sha256": "b2df41d7959266917903fb46e29419a9e86802a146bc64b6fcab3e530dc3cf74",
+        "files": [
+          {
+            "path": "drako/00050000101c9400.zip",
+            "size": 41113596,
+            "sha256": "b2df41d7959266917903fb46e29419a9e86802a146bc64b6fcab3e530dc3cf74"
+          }
+        ],
+        "transferable_shaders": 8667,
+        "native_shaders": 8667,
+        "excluded_shaders": 4
+      }
+    },
+    "00050000101c9500": {
+      "name": "Zelda Breath of The Wild",
+      "region": "EUR",
+      "comment": "Casual playthrough with all divine beast and beaten Ganon and complete playthrough with all shrines and DLC.",
+      "author": [
+        "chriztr",
+        "Fruscho#8918"
+      ],
+      "shaderCount": 9276,
+      "pipelineCount": 54120,
+      "deko": {
+        "size": 44561346,
+        "sha256": "6f3a295723a66b0ef05199ceaf60a24e75e391017d869e3a56581e45697fdf96",
+        "files": [
+          {
+            "path": "deko/00050000101c9500.zip",
+            "size": 44561346,
+            "sha256": "6f3a295723a66b0ef05199ceaf60a24e75e391017d869e3a56581e45697fdf96"
+          }
+        ],
+        "transferable_shaders": 9272,
+        "native_shaders": 9272,
+        "excluded_shaders": 4
+      },
+      "drako": {
+        "size": 44810768,
+        "sha256": "b3017fd60ba8b3d6bddf00d22cd4e03ab97d13bb24edd5e3bb47114ba76cd948",
+        "files": [
+          {
+            "path": "drako/00050000101c9500.zip",
+            "size": 44810768,
+            "sha256": "b3017fd60ba8b3d6bddf00d22cd4e03ab97d13bb24edd5e3bb47114ba76cd948"
+          }
+        ],
+        "transferable_shaders": 9272,
+        "native_shaders": 9272,
+        "excluded_shaders": 4
+      }
+    },
+    "00050000101d0300": {
+      "name": "Fatal Frame / Project Zero Maiden of Black Waters",
+      "region": "EUR",
+      "comment": "Played through the four first drops in the game.",
+      "author": "chriztr",
+      "shaderCount": 770,
+      "pipelineCount": 1224,
+      "deko": {
+        "size": 2093973,
+        "sha256": "a9f6ba1bd9dc7932793e0a92c0c925b6d755ec631b19082aaf37c45331adee69",
+        "files": [
+          {
+            "path": "deko/00050000101d0300.zip",
+            "size": 2093973,
+            "sha256": "a9f6ba1bd9dc7932793e0a92c0c925b6d755ec631b19082aaf37c45331adee69"
+          }
+        ],
+        "transferable_shaders": 770,
+        "native_shaders": 770,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 2121683,
+        "sha256": "14926d771e3d995c87fab04fead48689268508f4f2cc36d2bfed3310e826d3fd",
+        "files": [
+          {
+            "path": "drako/00050000101d0300.zip",
+            "size": 2121683,
+            "sha256": "14926d771e3d995c87fab04fead48689268508f4f2cc36d2bfed3310e826d3fd"
+          }
+        ],
+        "transferable_shaders": 770,
+        "native_shaders": 770,
+        "excluded_shaders": 0
+      }
+    },
+    "00050000101d6000": {
+      "name": "FAST Racing NEO",
+      "region": "EUR",
+      "comment": "Played through all the cups.",
+      "author": "chriztr",
+      "shaderCount": 1695,
+      "pipelineCount": 2378,
+      "deko": {
+        "size": 2231277,
+        "sha256": "7325eefb124588588488a65e0b050b8e8c9ba9d1ccbfa5107bc649564873a4d3",
+        "files": [
+          {
+            "path": "deko/00050000101d6000.zip",
+            "size": 2231277,
+            "sha256": "7325eefb124588588488a65e0b050b8e8c9ba9d1ccbfa5107bc649564873a4d3"
+          }
+        ],
+        "transferable_shaders": 1695,
+        "native_shaders": 1695,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 2202430,
+        "sha256": "fc8c49353a21f76c330edf02b3faa7b00a40db793ad57eb032f8c651d3f164e4",
+        "files": [
+          {
+            "path": "drako/00050000101d6000.zip",
+            "size": 2202430,
+            "sha256": "fc8c49353a21f76c330edf02b3faa7b00a40db793ad57eb032f8c651d3f164e4"
+          }
+        ],
+        "transferable_shaders": 1695,
+        "native_shaders": 1695,
+        "excluded_shaders": 0
+      }
+    },
+    "00050000101dab00": {
+      "name": "LEGO® STAR WARS™ The Force Awakens",
+      "region": "USA",
+      "comment": "",
+      "author": "Niko",
+      "shaderCount": 1248,
+      "pipelineCount": 1523,
+      "deko": {
+        "size": 2770106,
+        "sha256": "b4e9c62fb3db1d8171f41bcbc8b7e05dac2b9981866551fc9cc521706741bfac",
+        "files": [
+          {
+            "path": "deko/00050000101dab00.zip",
+            "size": 2770106,
+            "sha256": "b4e9c62fb3db1d8171f41bcbc8b7e05dac2b9981866551fc9cc521706741bfac"
+          }
+        ],
+        "transferable_shaders": 1248,
+        "native_shaders": 1248,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 2883564,
+        "sha256": "0ee6bdd60a418d5ea6f1994bff6460d23ccd9e316f560a8ca577d3426c3e0c8b",
+        "files": [
+          {
+            "path": "drako/00050000101dab00.zip",
+            "size": 2883564,
+            "sha256": "0ee6bdd60a418d5ea6f1994bff6460d23ccd9e316f560a8ca577d3426c3e0c8b"
+          }
+        ],
+        "transferable_shaders": 1248,
+        "native_shaders": 1248,
+        "excluded_shaders": 0
+      }
+    },
+    "00050000101e5300": {
+      "name": "Mario & Sonic at the Rio 2016 Olympic Games",
+      "region": "USA",
+      "comment": "",
+      "author": "Niko",
+      "shaderCount": 347,
+      "pipelineCount": 697,
+      "deko": {
+        "size": 779576,
+        "sha256": "57b5eb39db2a66a411713415e09f9e805eb98718e396dd2b27f382e9013a1747",
+        "files": [
+          {
+            "path": "deko/00050000101e5300.zip",
+            "size": 779576,
+            "sha256": "57b5eb39db2a66a411713415e09f9e805eb98718e396dd2b27f382e9013a1747"
+          }
+        ],
+        "transferable_shaders": 343,
+        "native_shaders": 343,
+        "excluded_shaders": 4
+      },
+      "drako": {
+        "size": 809806,
+        "sha256": "cd3deb1c7d7786922585d8df1539fd279fa67a7164935f986c768c39c20c3978",
+        "files": [
+          {
+            "path": "drako/00050000101e5300.zip",
+            "size": 809806,
+            "sha256": "cd3deb1c7d7786922585d8df1539fd279fa67a7164935f986c768c39c20c3978"
+          }
+        ],
+        "transferable_shaders": 343,
+        "native_shaders": 343,
+        "excluded_shaders": 4
+      }
+    },
+    "00050000101ed800": {
+      "name": "Tokyo Mirage Sessions #FE",
+      "region": "USA",
+      "comment": "Just started a new game. Played through the prolouge, etc.",
+      "author": "chriztr",
+      "shaderCount": 1475,
+      "pipelineCount": 4995,
+      "deko": {
+        "size": 3785495,
+        "sha256": "cc03710b98b05fa24dd31e10a5583c8ffcada7d4d7818fd85327bc1cdc4720fe",
+        "files": [
+          {
+            "path": "deko/00050000101ed800.zip",
+            "size": 3785495,
+            "sha256": "cc03710b98b05fa24dd31e10a5583c8ffcada7d4d7818fd85327bc1cdc4720fe"
+          }
+        ],
+        "transferable_shaders": 1475,
+        "native_shaders": 1475,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 3862491,
+        "sha256": "649d629111387dd7f0df6af98ab1d89ffe54a940b6513dc62f4876eeaa5c1421",
+        "files": [
+          {
+            "path": "drako/00050000101ed800.zip",
+            "size": 3862491,
+            "sha256": "649d629111387dd7f0df6af98ab1d89ffe54a940b6513dc62f4876eeaa5c1421"
+          }
+        ],
+        "transferable_shaders": 1475,
+        "native_shaders": 1475,
+        "excluded_shaders": 0
+      }
+    },
+    "00050000101fa600": {
+      "name": "Darksiders Warmastered Edition",
+      "region": "USA",
+      "comment": "",
+      "author": "Niko",
+      "shaderCount": 979,
+      "pipelineCount": 759,
+      "deko": {
+        "size": 1597382,
+        "sha256": "f5f6006174f84ebdbf40ab2ca4596793095b770d62506842610eddb7bd308d59",
+        "files": [
+          {
+            "path": "deko/00050000101fa600.zip",
+            "size": 1597382,
+            "sha256": "f5f6006174f84ebdbf40ab2ca4596793095b770d62506842610eddb7bd308d59"
+          }
+        ],
+        "transferable_shaders": 979,
+        "native_shaders": 979,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 1754672,
+        "sha256": "a7f880d5e19d97031588667fbad5e0f5666136b5ed53a4faf85d5cab054aa193",
+        "files": [
+          {
+            "path": "drako/00050000101fa600.zip",
+            "size": 1754672,
+            "sha256": "a7f880d5e19d97031588667fbad5e0f5666136b5ed53a4faf85d5cab054aa193"
+          }
+        ],
+        "transferable_shaders": 979,
+        "native_shaders": 979,
+        "excluded_shaders": 0
+      }
+    },
+    "000500001f600a00": {
+      "name": "Paper Mario Color Splash",
+      "region": "USA",
+      "comment": "Some gameplay",
+      "author": "Niko",
+      "shaderCount": 200,
+      "pipelineCount": 727,
+      "deko": {
+        "size": 442739,
+        "sha256": "378253ff1c7087363f5b95842d202a1e6ccb42407bd05025cd2c089fc7449968",
+        "files": [
+          {
+            "path": "deko/000500001f600a00.zip",
+            "size": 442739,
+            "sha256": "378253ff1c7087363f5b95842d202a1e6ccb42407bd05025cd2c089fc7449968"
+          }
+        ],
+        "transferable_shaders": 200,
+        "native_shaders": 200,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 481307,
+        "sha256": "9b9d440eb88ec528d8c37f2314eefae7dca6b53372630725bb803eef64592835",
+        "files": [
+          {
+            "path": "drako/000500001f600a00.zip",
+            "size": 481307,
+            "sha256": "9b9d440eb88ec528d8c37f2314eefae7dca6b53372630725bb803eef64592835"
+          }
+        ],
+        "transferable_shaders": 200,
+        "native_shaders": 200,
+        "excluded_shaders": 0
+      }
+    },
+    "000500001f600b00": {
+      "name": "Paper Mario Color Splash",
+      "region": "EUR",
+      "comment": "Played a little bit.",
+      "author": "chriztr",
+      "shaderCount": 676,
+      "pipelineCount": 4275,
+      "deko": {
+        "size": 1620029,
+        "sha256": "9283bc562d2bbacb1debea480890c7c8dd38cf9d7dc4b8b24405a3779674ad04",
+        "files": [
+          {
+            "path": "deko/000500001f600b00.zip",
+            "size": 1620029,
+            "sha256": "9283bc562d2bbacb1debea480890c7c8dd38cf9d7dc4b8b24405a3779674ad04"
+          }
+        ],
+        "transferable_shaders": 676,
+        "native_shaders": 676,
+        "excluded_shaders": 0
+      },
+      "drako": {
+        "size": 1753874,
+        "sha256": "e61aec26755063f7a59e90a03a74e9ebb886d9aa739bc5ea968550db3ecb912a",
+        "files": [
+          {
+            "path": "drako/000500001f600b00.zip",
+            "size": 1753874,
+            "sha256": "e61aec26755063f7a59e90a03a74e9ebb886d9aa739bc5ea968550db3ecb912a"
+          }
+        ],
+        "transferable_shaders": 676,
+        "native_shaders": 676,
+        "excluded_shaders": 0
+      }
+    }
+  }
+}

@@ -3,9 +3,9 @@
 
     python make_packs.py build                 configure and build host/ (drako_shader_tool.exe)
     python make_packs.py build-uam2            link uam2_batch.exe from an ouncebrew/uam2 build directory
-    python make_packs.py verify --game <id>    decompile only; compare the cache keys with shader_packs/deko
-    python make_packs.py run --game <id>       make shader_packs/drako/<id>.zip and its manifest entry
-    python make_packs.py run --all             every game of shader_packs/manifest.json
+    python make_packs.py verify --game <id>    decompile only; compare the cache keys with shader_packs_v2/deko
+    python make_packs.py run --game <id>       make shader_packs_v2/drako/<id>.zip and its manifest entry
+    python make_packs.py run --all             every game of shader_packs_v2/manifest.json
     python make_packs.py check                 re-validate every drako3d pack the manifest lists
 """
 import argparse
@@ -26,7 +26,7 @@ from pathlib import Path
 TOOL_DIR = Path(__file__).resolve().parent
 REPO = TOOL_DIR.parents[1]
 BUILD = TOOL_DIR / "build"
-PACKS = REPO / "shader_packs"
+PACKS = REPO / "shader_packs_v2"
 MANIFEST = PACKS / "manifest.json"
 DEFAULT_UAM2_BUILD = REPO.parent / "ouncebrew" / "uam2" / "build"
 DEFAULT_MSYS2 = Path(r"C:/msys64")
@@ -702,7 +702,7 @@ def main():
         command = commands.add_parser(name, help=text)
         which = command.add_mutually_exclusive_group(required=True)
         which.add_argument("--game", action="append", help="title id (16 hex digits); repeatable")
-        which.add_argument("--all", action="store_true", help="every game of shader_packs/manifest.json")
+        which.add_argument("--all", action="store_true", help="every game of shader_packs_v2/manifest.json")
         command.add_argument("--jobs", type=int, default=jobs)
         command.set_defaults(func=func)
         if name == "verify":

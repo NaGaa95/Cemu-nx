@@ -38,10 +38,10 @@
 namespace ShaderPacks {
 namespace {
 
-constexpr char repository[] = "https://raw.githubusercontent.com/NaGaa95/Cemu-nx/main/shader_packs/";
+constexpr char repository[] = "https://raw.githubusercontent.com/NaGaa95/Cemu-nx/main/shader_packs_v2/";
 constexpr char transferableRepository[] = "https://raw.githubusercontent.com/chriztr/cemu_shader_and_pipeline_caches/main/";
 constexpr char fullArchive[] = "https://github.com/chriztr/cemu_shader_and_pipeline_caches/releases/latest/download/shaders.zip";
-constexpr char nativeArchives[] = "https://github.com/NaGaa95/Cemu-nx/releases/download/shader-packs/";
+constexpr char nativeArchives[] = "https://github.com/NaGaa95/Cemu-nx/releases/download/shader-packs-v2/";
 constexpr uint64_t maxArchive = 4ULL * 1024 * 1024 * 1024 - 1;
 constexpr uint64_t maxCache = 1024ULL * 1024 * 1024;
 constexpr uint64_t maxExtracted = 8ULL * 1024 * 1024 * 1024;

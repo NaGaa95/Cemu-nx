@@ -67,7 +67,7 @@ def package(source, output, manifest, titles, name, target):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--source", type=Path, default=Path(__file__).resolve().parents[2] / "shader_packs")
+    parser.add_argument("--source", type=Path, default=Path(__file__).resolve().parents[2] / "shader_packs_v2")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--game")
     parser.add_argument("--target", choices=sorted(TARGETS), action="append",
