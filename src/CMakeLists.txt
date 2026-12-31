@@ -121,7 +121,7 @@ if(PLATFORM_SWITCH)
 	target_include_directories(CemuBin PRIVATE "${CMAKE_SOURCE_DIR}/third_party/lsfg-shared/public")
 	if(NINTENDO_SWITCH2)
 		# The Switch 2 platform helpers (nx2_platform.h), shared with the other NX ports.
-		target_sources(CemuBin PRIVATE platform/switch/nx2_platform.c)
+		target_sources(CemuBin PRIVATE platform/switch/nx2_platform.c platform/switch/nx2_fps.c)
 	else()
 		# dlmalloc 2.8.6 in place of newlib's malloc (libounce brings mimalloc on Switch 2)
 		target_sources(CemuBin PRIVATE platform/switch/SwitchMalloc.c)
