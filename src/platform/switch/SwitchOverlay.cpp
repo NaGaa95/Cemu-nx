@@ -67,9 +67,6 @@ constexpr size_t kHotkeyCount = static_cast<size_t>(HotkeyAction::Count);
 enum MainItem
 {
 	MainResume,
-#ifdef __SWITCH2__
-	MainCpuBoost,
-#endif
 	MainController,
 	MainSecondaryController,
 	MainGamePad,
@@ -604,9 +601,6 @@ void RenderMainPage()
 {
 	const auto& config = GetConfig();
 	OptionRow("Resume Game", MainResume);
-#ifdef __SWITCH2__
-	OptionRow("CPU Boost", MainCpuBoost, {}, SwitchPlatform_IsCpuBoostEnabled());
-#endif
 	OptionRow("Controller type", MainController, ControllerTypeName(SwitchInput_GetControllerType()));
 	OptionRow("Other controllers", MainSecondaryController, ControllerTypeName(SwitchInput_GetSecondaryControllerType()));
 	if (SwitchGameShare_Active())
@@ -895,10 +889,6 @@ void SwitchOverlay_UpdateInput(std::uint64_t down, std::uint64_t held)
 		const int direction = previous ? -1 : 1;
 		if (selection == MainResume && confirm)
 			CloseMenu();
-#ifdef __SWITCH2__
-		else if (selection == MainCpuBoost && adjust)
-			SwitchPlatform_ToggleCpuBoost();
-#endif
 		else if (selection == MainController && adjust)
 			CycleControllerType(direction);
 		else if (selection == MainSecondaryController && adjust)

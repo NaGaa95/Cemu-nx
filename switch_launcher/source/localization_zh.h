@@ -339,10 +339,6 @@ constexpr ChineseEntry CHINESE_ENTRIES[]={
  {"Info","信息","資訊"},
  {"On","开","開"},
 #ifdef __SWITCH2__
- {"CPU Boost", "CPU 加速", "CPU 加速"},
- {"Higher CPU clock, lower GPU clock", "提高 CPU 频率，降低 GPU 频率", "提高 CPU 頻率，降低 GPU 頻率"},
- {"Console clocks", "主机频率", "主機頻率"},
- {"Keeps CPU boost active throughout the game. It raises the CPU clock and lowers the GPU clock. The quick menu can change it for the current session.", "在整个游戏期间保持 CPU 加速，提高 CPU 频率并降低 GPU 频率。可在快捷菜单中为当前游戏调整。", "在整個遊戲期間保持 CPU 加速，提高 CPU 頻率並降低 GPU 頻率。可在快捷選單中為目前遊戲調整。"},
 #endif
  {"Off","关","關"},
  {"Enabled","已启用","已啟用"},

@@ -421,14 +421,7 @@ static const Choice C_uiLanguage[] = { {"System","system"}, {"English","en"}, {"
 
 enum { SCR_CPU, SCR_GRAPHICS, SCR_FRAMEGEN, SCR_AUDIO, SCR_INPUT, SCR_COUNT };
 
-#ifdef __SWITCH2__
-static constexpr char CPU_BOOST_KEY[]="Wrapper/KeepCpuBoost";
-#endif
-
 static const Opt S_cpu[] = {
-#ifdef __SWITCH2__
-  O_CHOICE("CPU Boost", CPU_BOOST_KEY, C_bool, "false"),
-#endif
   O_CHOICE("CPU mode",         "cpuMode",       C_cpumode, "3"),
   O_CHOICE("CPU timer speed",  "TimerShiftFactor", C_timer, "3"),
   O_CHOICE("Idle CPU core sleeps", "idle_core_wait", C_bool, "true"),
@@ -526,9 +519,6 @@ struct SettingHelpEntry {
 };
 
 static const SettingHelpEntry SETTING_HELP[] = {
-#ifdef __SWITCH2__
-  {CPU_BOOST_KEY, "Console clocks", "Keeps CPU boost active throughout the game. It raises the CPU clock and lowers the GPU clock. The quick menu can change it for the current session."},
-#endif
   {"cpuMode", "CPU emulation",
    "Selects how Cemu executes the Wii U CPU. The multi-core recompiler is fastest on Switch. Use single-core only for compatibility testing; the interpreter is extremely slow and intended for debugging."},
   {"TimerShiftFactor", "Game timing / compatibility",
@@ -4075,14 +4065,6 @@ static void runFileManager() {
   runFileBrowser({},BrowserMode::Manage);
 }
 
-static bool isCpuBoostOption([[maybe_unused]] const Opt &option) {
-#ifdef __SWITCH2__
-  return option.key && strcmp(option.key,CPU_BOOST_KEY)==0;
-#else
-  return false;
-#endif
-}
-
 static int choiceIdx(const Opt &o) {
   const char *cur = iniGet(o.key, o.def);
   for (int i=0;i<o.nch;i++) if (!strcmp(o.ch[i].val, cur)) return i;
@@ -4137,11 +4119,6 @@ static ui::Row optionRow(const Opt &o,bool enabled=true) {
   if(isSwitchOption(o)){
     row.kind=ui::Row::Toggle;
     row.on=switchLabelIsOn(o.ch[choiceIdx(o)].label);
-    if(isCpuBoostOption(o)){
-      row.kind=ui::Row::Card;
-      row.value=tr(row.on?"On":"Off");
-      row.detail=tr("Higher CPU clock, lower GPU clock");
-    }
     return row;
   }
   row.value=optValue(o);
@@ -4583,7 +4560,6 @@ static int s_setSel[2][SCR_COUNT]{};
 static void runSettings(int scr, const char *ctx) {
   const Screen S=g_screens[scr];
   const bool perGame=g_active!=&g_global;
-  const bool card=isCpuBoostOption(S.opts[0]);
   int &sel=s_setSel[perGame][scr];
   std::vector<int> visible;
   const auto rebuildVisible=[&]{
@@ -4607,7 +4583,7 @@ static void runSettings(int scr, const char *ctx) {
     return optionRow(o,optionEnabled(scr,o));
   };
   const PageScope page([&]{
-    list.Layout(drawPageFrame(tr(S.title)),(int)visible.size(),{},true,card);
+    list.Layout(drawPageFrame(tr(S.title)),(int)visible.size(),{},true);
     drawRows(list,sel,row);
   });
   const auto checkFrameGeneration=[&](const Opt &option){
@@ -6348,7 +6324,7 @@ static void setupScreen(){
   ui::List list;
   const PageScope page([&]{
     list.Layout(drawPageFrame(uiText("First steps")),count,count>Library?std::vector<ui::List::Group>{{0,""},{Library,""}}:std::vector<ui::List::Group>{},
-                g_rail!=nullptr,false,74);
+                g_rail!=nullptr,74);
     drawRows(list,sel,row);
   });
   beginScreenFx();
@@ -7726,7 +7702,6 @@ static bool writeLaunchHandoff(const std::vector<CemuKV> &settings,const std::st
      !appendHandoffValue(handoff,"mako_scaler_sharpness",cemuKVGet(settings,"Wrapper/MakoScalerSharpness","50")) ||
      !appendHandoffValue(handoff,"mako_smaa",cemuKVGet(settings,"Wrapper/MakoSMAA","false")) ||
 #if defined(__SWITCH2__)
-     !appendHandoffValue(handoff,"keep_cpu_boost",cemuKVGet(settings,CPU_BOOST_KEY,"false")) ||
      !appendHandoffValue(handoff,"lsfg_fp16",cemuKVGet(settings,"Wrapper/LSFGFp16","false")) ||
      !appendHandoffValue(handoff,"lsfg_120hz",cemuKVGet(settings,"Wrapper/LSFG120Hz","false")) ||
      !appendHandoffValue(handoff,"gameshare",g_gameShareRequested?"1":"0") ||
