@@ -45,6 +45,8 @@ public:
 	Type type() const override { return Type::Wiimote; }
 	WPADDeviceType get_device_type() const override;
 	void set_device_type(WPADDeviceType device_type);
+	// With MotionPlus, whether or not the game has turned it on
+	WPADDeviceType get_assigned_device_type() const { return m_device_type; }
 
 	bool is_mpls_attached() override;
 	uint32 get_mpls_mode() const override

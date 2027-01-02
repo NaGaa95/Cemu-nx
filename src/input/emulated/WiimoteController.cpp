@@ -11,13 +11,7 @@ WiimoteController::WiimoteController(size_t player_index)
 void WiimoteController::set_device_type(WPADDeviceType device_type)
 {
 	m_device_type = device_type;
-	m_mpls_mode = 0;
-	if (device_type == kWAPDevMPLS)
-		m_mpls_mode = 4;
-	else if (device_type == kWAPDevMPLSFreeStyle)
-		m_mpls_mode = 5;
-	else if (device_type == kWAPDevMPLSClassic)
-		m_mpls_mode = 7;
+	m_mpls_mode = 0; // as on the console, MotionPlus is off until the game turns it on
 	m_data_format = get_default_data_format();
 }
 

@@ -255,6 +255,6 @@ void WiimoteInputPanel::load_controller(const EmulatedControllerPtr& emulated_co
 	if (emulated_controller) {
 		const auto wiimote = std::dynamic_pointer_cast<WiimoteController>(emulated_controller);
 		wxASSERT(wiimote);
-		set_active_device_type(wiimote->get_device_type());
+		set_active_device_type(wiimote->get_assigned_device_type());
 	}
 }
