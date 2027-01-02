@@ -404,6 +404,7 @@ static const InputMapping C_inputMappings[] = {
   {"L", "L", "in_L", "L"}, {"R", "R", "in_R", "R"},
   {"ZL", "ZL", "in_ZL", "ZL"}, {"ZR", "ZR", "in_ZR", "ZR"},
   {"Plus", "Plus", "in_Plus", "PLUS"}, {"Minus", "Minus", "in_Minus", "MINUS"},
+  {"HOME", "Home", "in_Home", "NONE"},
   {"D-Pad Up", "Up", "in_Up", "DUP"}, {"D-Pad Down", "Down", "in_Down", "DDOWN"},
   {"D-Pad Left", "Left", "in_Left", "DLEFT"}, {"D-Pad Right", "Right", "in_Right", "DRIGHT"},
   {"L-Stick click", "StickL", "in_StickL", "LCLICK"},

@@ -890,6 +890,7 @@ bool ConfigureMappings(const EmulatedControllerPtr& emu, EmulatedController::Typ
 	mapBtn(T::kButtonId_ZR, "ZR", "ZR");           \
 	mapBtn(T::kButtonId_Plus, "Plus", "PLUS");     \
 	mapBtn(T::kButtonId_Minus, "Minus", "MINUS");  \
+	mapBtn(T::kButtonId_Home, "Home", "NONE");     \
 	mapBtn(T::kButtonId_Up, "Up", "DUP");          \
 	mapBtn(T::kButtonId_Down, "Down", "DDOWN");    \
 	mapBtn(T::kButtonId_Left, "Left", "DLEFT");    \
@@ -934,6 +935,7 @@ bool ConfigureMappings(const EmulatedControllerPtr& emu, EmulatedController::Typ
 		mapBtn(T::kButtonId_2, "Y", "Y");
 		mapBtn(T::kButtonId_Plus, "Plus", "PLUS");
 		mapBtn(T::kButtonId_Minus, "Minus", "MINUS");
+		mapBtn(T::kButtonId_Home, "Home", "NONE");
 		mapBtn(T::kButtonId_Up, "Up", "DUP");
 		mapBtn(T::kButtonId_Down, "Down", "DDOWN");
 		mapBtn(T::kButtonId_Left, "Left", "DLEFT");
