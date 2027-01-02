@@ -133,19 +133,17 @@ bool PollJoyConMouse(uint64_t& held)
 class SwitchGamepadController : public ControllerBase
 {
   public:
+	// localSlot of localPlayers: the place among the players of this console
 	// guest: the controller, touch screen and motion of GameShare's guest console instead of a local Npad
-	SwitchGamepadController(size_t playerIndex, HidNpadIdType npadId, bool useHandheld, bool gamePadFeatures, bool enableMotion, bool enablePointer,
+	SwitchGamepadController(size_t playerIndex, size_t localSlot, size_t localPlayers, bool gamePadFeatures, bool enableMotion, bool enablePointer,
 							bool guest = false)
 		: ControllerBase(fmt::format("switch-{}", playerIndex), fmt::format("Switch Controller {}", playerIndex + 1)),
-		  m_npadId(npadId), m_useHandheld(useHandheld), m_hasTouch(gamePadFeatures),
+		  m_localSlot(localSlot), m_localPlayers(localPlayers), m_hasTouch(gamePadFeatures),
 		  m_enableMotion(enableMotion), m_hasPointer(enablePointer), m_guest(guest)
 	{
 		if (m_guest)
 			return;
-		u64 mask = BITL(static_cast<u32>(m_npadId));
-		if (m_useHandheld)
-			mask |= BITL(static_cast<u32>(HidNpadIdType_Handheld));
-		padInitializeWithMask(&m_pad, mask);
+		selectNpad(builtInControlsArePlayerOne());
 		padUpdate(&m_pad);
 		m_connected = padIsConnected(&m_pad);
 		if (m_hasTouch)
@@ -200,9 +198,9 @@ class SwitchGamepadController : public ControllerBase
 	{
 		return m_hasPointer;
 	}
-	bool matchesSource(bool guest, HidNpadIdType npadId, bool useHandheld) const
+	bool matchesSource(bool guest, size_t localSlot, size_t localPlayers) const
 	{
-		return m_guest == guest && (guest || (m_npadId == npadId && m_useHandheld == useHandheld));
+		return m_guest == guest && (guest || (m_localSlot == localSlot && m_localPlayers == localPlayers));
 	}
 	void setRecenterButton(uint32 code)
 	{
@@ -239,10 +237,45 @@ class SwitchGamepadController : public ControllerBase
 	}
 
   private:
+	// The built-in controls (a Switch Lite's, or attached Joy-Cons) are player 1 together with the first wireless
+	// controller, but on their own while the other players are short of one.
+	bool builtInControlsArePlayerOne() const
+	{
+		return m_localPlayers > 1 && hidGetNpadStyleSet(HidNpadIdType_Handheld) != 0 &&
+			hidGetNpadStyleSet(kNpadIds[m_localPlayers - 1]) == 0;
+	}
+
+	void selectNpad(bool builtInIsPlayerOne)
+	{
+		m_builtInIsPlayerOne = builtInIsPlayerOne;
+		m_useHandheld = m_localSlot == 0;
+		m_npadId = kNpadIds[builtInIsPlayerOne && m_localSlot > 0 ? m_localSlot - 1 : m_localSlot];
+		u64 mask = m_useHandheld ? BITL(static_cast<u32>(HidNpadIdType_Handheld)) : 0;
+		if (!m_useHandheld || !builtInIsPlayerOne)
+			mask |= BITL(static_cast<u32>(m_npadId));
+		padInitializeWithMask(&m_pad, mask);
+	}
+
+	void updateNpadLocked()
+	{
+		const bool builtInIsPlayerOne = builtInControlsArePlayerOne();
+		if (builtInIsPlayerOne == m_builtInIsPlayerOne)
+			return;
+		sendVibrationLocked(0.0f);
+		m_vibration = {};
+		// (the sensors stay on: the player who has that controller now may have started them already)
+		m_motionReady = {};
+		m_motionHasSample = {};
+		m_activeMotionHandle = -1;
+		m_nextMotionProbe = {};
+		selectNpad(builtInIsPlayerOne);
+	}
+
 	ControllerState pollStateLocked()
 	{
 		if (m_guest)
 			return pollGuestLocked();
+		updateNpadLocked();
 		padUpdate(&m_pad);
 		m_connected = padIsConnected(&m_pad);
 		updateMotion();
@@ -661,6 +694,11 @@ class SwitchGamepadController : public ControllerBase
 			return;
 		}
 		std::scoped_lock lock(m_padMutex);
+		sendVibrationLocked(amp);
+	}
+
+	void sendVibrationLocked(float amp)
+	{
 		initializeVibration();
 		const u32 style = padGetStyleSet(&m_pad);
 		VibrationDevice* active = nullptr;
@@ -687,7 +725,10 @@ class SwitchGamepadController : public ControllerBase
 	}
 
 	PadState m_pad{};
-	HidNpadIdType m_npadId;
+	const size_t m_localSlot;
+	const size_t m_localPlayers;
+	bool m_builtInIsPlayerOne = false;
+	HidNpadIdType m_npadId = HidNpadIdType_No1;
 	bool m_useHandheld = false;
 	bool m_hasTouch = false;
 	bool m_enableMotion = false;
@@ -939,21 +980,19 @@ PlayerSource GetPlayerSource(size_t player)
 	return {false, player < guestPlayer ? player : player - 1};
 }
 
-void EnsurePhysicalController(size_t index, EmulatedController::Type type)
+void EnsurePhysicalController(size_t index, EmulatedController::Type type, size_t localPlayers)
 {
 	const bool gamePadFeatures = type == EmulatedController::Type::VPAD;
 	const bool pointer = type == EmulatedController::Type::Wiimote;
 	const bool motion = gamePadFeatures || pointer;
 	const PlayerSource source = GetPlayerSource(index);
-	const HidNpadIdType npadId = kNpadIds[source.localSlot];
-	const bool useHandheld = source.localSlot == 0;
 	if (s_controllers[index] && s_controllers[index]->usesGamePadFeatures() == gamePadFeatures &&
 		s_controllers[index]->usesMotion() == motion && s_controllers[index]->usesPointer() == pointer &&
-		s_controllers[index]->matchesSource(source.guest, npadId, useHandheld))
+		s_controllers[index]->matchesSource(source.guest, source.localSlot, localPlayers))
 		return;
 	s_controllers[index].reset();
 	s_controllers[index] = std::make_shared<SwitchGamepadController>(
-		index, npadId, useHandheld, gamePadFeatures, motion, pointer, source.guest);
+		index, source.localSlot, localPlayers, gamePadFeatures, motion, pointer, source.guest);
 	const auto recenter = s_config.map.find("Recenter");
 	s_controllers[index]->setRecenterButton(physCode(recenter != s_config.map.end() ? recenter->second : "RCLICK"));
 	auto settings = s_controllers[index]->get_settings();
@@ -986,7 +1025,7 @@ bool ConfigureControllers(SwitchControllerType type)
 	const auto secondaryType = s_secondaryControllerType.load(std::memory_order_acquire);
 	const auto secondaryEmulatedType = ToEmulatedType(secondaryType);
 	for (size_t i = 0; i < configuredPlayers; ++i)
-		EnsurePhysicalController(i, i == 0 ? playerOneType : secondaryEmulatedType);
+		EnsurePhysicalController(i, i == 0 ? playerOneType : secondaryEmulatedType, configuredPlayers - (gameShare ? 1 : 0));
 	for (size_t i = configuredPlayers; i < s_controllers.size(); ++i)
 		s_controllers[i].reset();
 
